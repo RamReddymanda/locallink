@@ -1,0 +1,38 @@
+# Manual Booking and Quote Approval test cases
+
+Use fictional customers, professionals and jobs. The expected results below come from the [product requirements](requirements.md), with section 12 governing the first manual-booking milestone. Run the cases through the customer and professional actions. Where a race is specified, use separate database connections on PostgreSQL.
+
+## Find and request an appointment
+
+| Case | Requirement | Action | Expected result |
+| --- | --- | --- | --- |
+| MB-01 | AC-01, BKG-01 | Submit and approve the three tutor listings, publish their stated Saturday openings and search for 9 a.m.–noon with a ₹500 hourly cap. Request Abhi and have him accept. | Abhi is the sole match. Show ₹480/hour and ₹1,440 estimated in IST. Both parties see the same booking, first Requested and then Confirmed. |
+| MB-02 | AC-02, MAT-04–05 | Search each Ramesh time variant with each ranking preference, then with minimum three years. Repeat a search where eligible results tie. | Shakti qualifies only for the shorter slot. Ram qualifies exactly at the cap and Abhi exactly at the experience threshold. Sahithi leads by experience and Abhi by price. Equal results have a repeatable order. |
+| MB-03 | AC-03–05, MAT-02–03 | Search for electrician, plumber and hairstylist using the stated criteria. Try a fixed interval with a gap or coverage starting halfway through. | Rankings and exclusions match the fixtures. Parts inclusion is visible when supplied. A partly covered or gapped interval is ineligible. |
+| MB-04 | PRO-03–05, AC-06 | Search for a pending, rejected, hidden or inactive listing, a different skill, a locality outside the listing's coverage and a paused opening. Approve only one of a professional's two listings. | Only the approved, active skill with matching service, coverage and time appears. Private proofs and contact details stay private. |
+| MB-05 | MAT-01, MAT-06 | Omit required booking details, submit a past or inverted appointment, then search with valid criteria that yield no matches. | Invalid requests create no booking. Valid searches show no matches, let the customer change criteria and keep the chosen limits until changed. |
+| MB-06 | MAT-03 | Change the duration of an hourly job, compare hourly and total caps, choose a fixed package, then search for a custom estimate with a strict budget. | Hourly estimate scales with duration and caps use comparable units. The fixed package discloses its scope and price. A visit fee never establishes total-budget eligibility. The manual custom option indicates that budget eligibility awaits a quote. |
+| MB-07 | BKG-01, MAT-04–05 | Select an eligible professional other than the first ranked result. | Only the selected professional receives the booking request. |
+| MB-08 | BKG-04, section 12 | Change the price, opening, listing eligibility, or locality after search and before submitting the offer. | The old offer cannot create a booking on changed terms. Any replacement shows current price and time for explicit approval. |
+| MB-09 | BKG-04, BKG-06 | Retry a submission after a lost response, including simultaneous retries. | The original request is returned or identified, with a single booking and a single request notification. |
+
+## Approve a quote and reserve the time
+
+| Case | Requirement | Action | Expected result |
+| --- | --- | --- | --- |
+| QA-01 | BKG-01, BKG-06 | Submit a fixed-price request and have the assigned professional accept unchanged. In separate requests, decline before sending a quote and while waiting for quote approval. | Unchanged acceptance confirms. Declining closes the request and any pending quote. The customer sees the outcome and can search again. |
+| QA-02 | AC-12, MAT-03 | Request a custom plumbing estimate, try accepting without pricing, then submit an itemized quote and approve its current revision. | Acceptance requires a quote. The quote displays its items and total. Awaiting customer approval holds no slot. Approval confirms and reserves the original interval if available. |
+| QA-03 | BKG-04, AC-13 | Propose an increase on a priced request, then replace that quote before the customer responds. Try approving the original revision, approve the current revision and retry approval. | The original requested price and both revisions remain in history. Only the current revision can be approved. Retrying creates one approval and one reservation. |
+| QA-04 | BKG-04, section 12 | Send a quote above the customer's cap and attempt approval before and after accepting the changed budget terms. | Approval without explicit acceptance leaves the booking pending. Explicit acceptance can confirm the exact quote. |
+| QA-05 | BKG-05, AC-07, AC-14 | Race two professional acceptances, a quote approval against an acceptance, and two customer quote approvals across the same professional's skills. Repeat with adjacent times and with a different professional. | Only one overlapping reservation for the same professional survives. Losing requests are cancelled with slot-taken feedback and an in-app notification. Adjacent bookings and bookings for different professionals can coexist. |
+| QA-06 | Section 12, BKG-06 | Let the response deadline expire before the appointment, then repeat where the appointment starts first. Requote shortly before expiry. Race a response against the expiry worker. | The earlier cutoff applies to Requested and Awaiting customer approval. Requoting keeps the original cutoff. An expired request cannot reserve time or emit duplicate expiry notifications. |
+| QA-07 | PRO-05, section 12 | Change a listing's public price after submission and resubmit it for review. Attempt confirmation during review and again after approval. | Confirmation waits during review. Once reapproved, the submitted terms and original deadline still apply. |
+| QA-08 | PRO-05, section 12 | Remove full opening coverage, hide or reject a listing, or deactivate its locality after submission. Try an action on the affected request. Repeat with a confirmed appointment. | Unconfirmed requests are cancelled and the affected parties see the outcome. Existing confirmed reservations remain intact. |
+| QA-09 | Booking statuses, BKG-06 | Cancel a Requested, Awaiting customer approval and Confirmed booking before start, using each participant in separate runs. Try cancellation at or after the start. | Before start, record the cancelling actor and notify the other party. Release a confirmed slot if the opening is still offered. Cancellation at or after start is rejected. |
+| QA-10 | BKG-06, section 7 | As a stranger, try to see a booking or respond to it. As each participant, try an action reserved for the other role. | Each party sees their own history. Unrelated users cannot read or mutate the booking. Only the professional can propose and only the customer can approve. |
+| QA-11 | Booking statuses, BKG-04 | Attempt to confirm, quote or approve after a request is declined, expired or cancelled, then make a fresh request if the opening is eligible. | Terminal requests keep their outcomes. A fresh deliberate request is allowed when the opening still qualifies. |
+| QA-12 | PAY-01, AC-13, section 12 | Record completion at the agreed amount. On a separate booking, revise the final amount, try approving a superseded revision, reject the current revision, then approve a fresh revision. | Preserve the agreed and proposed amounts and completed status. Only the current revision may be approved. Completion retains the reserved interval. |
+
+## Follow-on milestones
+
+Flexible search (AC-11), Auto-match and AI submission (BKG-02–03 and AC-08), and the payment and review steps after final amount approval (AC-09–10) are later milestones.

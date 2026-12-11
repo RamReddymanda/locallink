@@ -1,0 +1,22 @@
+{
+  "name": "locallink-sites",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:customer": "vite --config frontend/vite.config.js --mode customer",
+    "dev:workspace": "vite --config frontend/vite.config.js --mode workspace",
+    "build": "npm run build:customer && npm run build:workspace",
+    "build:customer": "vite build --config frontend/vite.config.js --mode customer",
+    "build:workspace": "vite build --config frontend/vite.config.js --mode workspace"
+  },
+  "dependencies": {
+    "axios": "^1.13.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.0",
+    "prettier": "^3.10.2",
+    "vite": "^7.2.0"
+  }
+}

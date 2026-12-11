@@ -1,0 +1,39 @@
+[project]
+name = "locallink"
+version = "0.1.0"
+description = "A local marketplace for finding and booking professionals."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic>=1.15,<2",
+    "fastapi>=0.165.2,<1",
+    "jinja2>=3.1,<4",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic-settings>=2.8,<3",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn>=0.34,<1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2,<3",
+    "pytest>=8.3,<10",
+    "ruff>=0.11,<1",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["locallink*"]
+
+[tool.setuptools.package-data]
+locallink = ["static/**/*", "static/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = ["integration: requires a migrated PostgreSQL development or test database"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

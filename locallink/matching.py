@@ -1,0 +1,257 @@
+import hashlib
+import hmac
+import json
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from fastapi import HTTPException
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from sqlalchemy import select
+
+from locallink.booking_catalog import option_data
+from locallink.booking_models import (
+    AvailabilityWindow,
+    AvailabilityWindowListing,
+    BookingReservation,
+    ListingServiceArea,
+    PriceOption,
+    ServiceArea,
+)
+from locallink.models import Category, Listing, Service, User
+
+Money = Decimal
+
+
+def money(value):
+    return Decimal(value).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+
+
+def utc(value):
+    return (
+        value.replace(tzinfo=timezone.utc)
+        if value.tzinfo is None
+        else value.astimezone(timezone.utc)
+    )
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+class Interval(BaseModel):
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def check_interval(self):
+        self.starts_at, self.ends_at = utc(self.starts_at), utc(self.ends_at)
+        if self.ends_at <= self.starts_at or any(
+            t.second or t.microsecond for t in (self.starts_at, self.ends_at)
+        ):
+            raise ValueError("Choose an end after the start using whole minutes")
+        return self
+
+
+class Criteria(Interval):
+    service_ids: list[int] = Field(min_length=1, max_length=20)
+    area_id: int
+    job_description: str = Field(min_length=1, max_length=3000)
+    quantity: int = Field(default=1, ge=1, le=100)
+    budget: Money | None = Field(default=None, gt=0, le=99999999, decimal_places=2)
+    budget_unit: Literal["hour", "total"] = "total"
+    budget_scope: Literal["labour", "whole_job"] = "whole_job"
+    experience: int = Field(default=0, ge=0, le=80)
+    preference: Literal["price", "experience"] = "price"
+
+    def validate_search(self, db):
+        area = db.get(ServiceArea, self.area_id)
+        services = set(self.service_ids)
+        if self.starts_at <= now():
+            raise HTTPException(422, "Choose a future appointment")
+        if (
+            not area
+            or not area.active
+            or services
+            != set(
+                db.scalars(
+                    select(Service.id).where(Service.id.in_(services), Service.active)
+                )
+            )
+        ):
+            raise HTTPException(422, "Select an active locality and services")
+        return area
+
+
+def overlaps(model, starts, ends):
+    return (model.starts_at < ends, model.ends_at > starts)
+
+
+def covers(db, listing_id, starts, ends):
+    windows = db.execute(
+        select(AvailabilityWindow.starts_at, AvailabilityWindow.ends_at)
+        .join(AvailabilityWindowListing)
+        .where(
+            AvailabilityWindowListing.listing_id == listing_id,
+            AvailabilityWindow.active,
+            *overlaps(AvailabilityWindow, starts, ends),
+        )
+        .order_by(AvailabilityWindow.starts_at)
+    )
+    cursor = starts
+    for start, end in windows:
+        if utc(start) > cursor:
+            break
+        cursor = max(cursor, utc(end))
+        if cursor >= ends:
+            return True
+    return False
+
+
+def occupied(db, professional_id, starts, ends):
+    return (
+        db.scalar(
+            select(BookingReservation.booking_id)
+            .where(
+                BookingReservation.professional_id == professional_id,
+                BookingReservation.released_at.is_(None),
+                *overlaps(BookingReservation, starts, ends),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def eligible(db, listing, services, area_id):
+    category = db.get(Category, listing.category_id)
+    area = db.get(ServiceArea, area_id)
+    return (
+        listing.active
+        and listing.status == "approved"
+        and category.active
+        and area is not None
+        and area.active
+        and db.get(ListingServiceArea, (listing.id, area_id)) is not None
+        and set(services).issubset(listing.service_ids)
+        and all(
+            (service := db.get(Service, sid)) is not None and service.active
+            for sid in listing.service_ids
+        )
+    )
+
+
+def comparable(criteria, scope, rate, total):
+    if criteria.budget is None:
+        return total
+    if scope != criteria.budget_scope:
+        return None
+    return rate if criteria.budget_unit == "hour" else total
+
+
+def offer(db, listing, option, criteria):
+    if not set(criteria.service_ids).issubset(
+        option.service_ids or listing.service_ids
+    ):
+        return None
+    terms = option_data(option)
+    mins = int((criteria.ends_at - criteria.starts_at).total_seconds() // 60)
+    quantity = mins if option.kind == "hourly" else criteria.quantity
+    total = option.amount
+    if total is not None:
+        total = money(
+            total * quantity / 60 if option.kind == "hourly" else total * quantity
+        )
+    rate = option.amount if option.kind == "hourly" else None
+    comparison = comparable(criteria, option.price_scope, rate, total)
+    if (
+        comparison is not None
+        and criteria.budget is not None
+        and comparison > criteria.budget
+    ):
+        return None
+    reason = None
+    if total is None:
+        reason = "custom_quote"
+    elif criteria.budget is not None and comparison is None:
+        reason = "incomparable_budget"
+    return {
+        **terms,
+        "listing_id": listing.id,
+        "listing_title": listing.title,
+        "professional": db.get(User, listing.owner_id).name,
+        "experience": listing.experience,
+        "quantity": quantity,
+        "total": str(total) if total is not None else None,
+        "amount_kind": "fixed" if option.kind == "fixed" else "estimate",
+        "quote_reason": reason,
+        "starts_at": criteria.starts_at.isoformat(),
+        "ends_at": criteria.ends_at.isoformat(),
+    }
+
+
+def fingerprint(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def offer_token(secret, criteria, terms):
+    digest = fingerprint([criteria.model_dump(mode="json"), terms])
+    return hmac.new(secret.encode(), digest.encode(), hashlib.sha256).hexdigest()
+
+
+def search(db, criteria, secret):
+    criteria.validate_search(db)
+    priced, quotes = [], []
+    for listing in db.scalars(
+        select(Listing)
+        .join(ListingServiceArea)
+        .where(
+            ListingServiceArea.area_id == criteria.area_id,
+            Listing.active,
+            Listing.status == "approved",
+            Listing.experience >= criteria.experience,
+        )
+    ):
+        if not eligible(db, listing, criteria.service_ids, criteria.area_id):
+            continue
+        if not covers(db, listing.id, criteria.starts_at, criteria.ends_at) or occupied(
+            db, listing.owner_id, criteria.starts_at, criteria.ends_at
+        ):
+            continue
+        for option in db.scalars(
+            select(PriceOption).where(
+                PriceOption.listing_id == listing.id, PriceOption.active
+            )
+        ):
+            terms = offer(db, listing, option, criteria)
+            if terms is None:
+                continue
+            if terms["quote_reason"]:
+                quotes.append(terms)
+            else:
+                priced.append(
+                    {**terms, "offer_token": offer_token(secret, criteria, terms)}
+                )
+
+    def rank(row):
+        price = Decimal(
+            row["amount"]
+            if criteria.budget is not None and criteria.budget_unit == "hour"
+            else row["total"]
+        )
+        scope = row["price_scope"]
+        order = (
+            (-row["experience"], scope, price)
+            if criteria.preference == "experience"
+            else (scope, price, -row["experience"])
+        )
+        return (*order, row["starts_at"], row["listing_id"], row["id"])
+
+    return {
+        "priced_matches": sorted(priced, key=rank),
+        "quote_required": sorted(
+            quotes, key=lambda row: (-row["experience"], row["listing_id"], row["id"])
+        ),
+    }

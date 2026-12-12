@@ -13,11 +13,11 @@ services:
       - key: OFFER_SIGNING_KEY
         generateValue: true
       - key: DEMO_CUSTOMER_PASSWORD
-        sync: false
+        generateValue: true
       - key: DEMO_PROFESSIONAL_PASSWORD
-        sync: false
+        generateValue: true
       - key: DEMO_ADMIN_PASSWORD
-        sync: false
+        generateValue: true
 
 databases:
   - name: locallink-demo-db

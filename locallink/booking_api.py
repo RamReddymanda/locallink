@@ -13,8 +13,16 @@ from locallink.booking_models import (
     Booking,
     BookingEvent,
     BookingReservation,
+    BookingReview,
     Notification,
     ServiceArea,
+)
+from locallink.booking_reviews import (
+    EMPTY_RATING,
+    ReviewInput,
+    rating_summaries,
+    review_data,
+    save_review,
 )
 from locallink.bookings import (
     Action,
@@ -203,7 +211,12 @@ def matches(
     user: User = Depends(customer),
     db: Session = Depends(database),
 ):
-    return search(db, data, request.app.state.offer_signing_key)
+    results = search(db, data, request.app.state.offer_signing_key)
+    offers = results["priced_matches"] + results["quote_required"]
+    ratings = rating_summaries(db, {offer["listing_id"] for offer in offers})
+    for offer in offers:
+        offer["rating_summary"] = ratings.get(offer["listing_id"], EMPTY_RATING)
+    return results
 
 
 @router.post("/bookings", status_code=201)
@@ -258,7 +271,11 @@ def details(
     if not row or user.id not in {row.customer_id, row.professional_id}:
         raise HTTPException(404, "Booking not found")
     expire_bookings(db, Booking.id == booking_id)
-    return booking_data(db, row, user.id, history=True)
+    detail = booking_data(db, row, user.id, history=True)
+    if user.id == row.customer_id and row.status == "completed":
+        review = db.get(BookingReview, booking_id)
+        detail["customer_review"] = review_data(review) if review else None
+    return detail
 
 
 @router.post("/bookings/{booking_id}/accept")
@@ -331,6 +348,26 @@ def complete(
     db: Session = Depends(database),
 ):
     return act(db, user.id, booking_id, "complete", data)
+
+
+@router.post("/bookings/{booking_id}/review", status_code=201)
+def create_review(
+    booking_id: int,
+    data: ReviewInput,
+    user: User = Depends(customer),
+    db: Session = Depends(database),
+):
+    return save_review(db, booking_id, user.id, data)
+
+
+@router.put("/bookings/{booking_id}/review")
+def update_review(
+    booking_id: int,
+    data: ReviewInput,
+    user: User = Depends(customer),
+    db: Session = Depends(database),
+):
+    return save_review(db, booking_id, user.id, data, edit=True)
 
 
 @router.get("/notifications")

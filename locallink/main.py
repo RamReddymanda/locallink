@@ -4,19 +4,35 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from anyio import create_task_group, sleep, to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from locallink.api import router
 from locallink.booking_api import router as booking_router
+from locallink.bookings import expire_bookings
 from locallink.config import Settings
 from locallink.db import make_engine
 
 logger = logging.getLogger(__name__)
 package_dir = Path(__file__).resolve().parent
+
+
+async def run_expiry(engine):
+    def expire():
+        with Session(engine) as db:
+            expire_bookings(db)
+
+    while True:
+        try:
+            await to_thread.run_sync(expire)
+        except SQLAlchemyError:
+            logger.warning("Booking expiry failed. Retrying in one minute.")
+        await sleep(60)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,7 +43,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = make_engine(settings.database_url)
         application.state.engine = engine
         try:
-            yield
+            if settings.run_booking_expiry:
+                async with create_task_group() as tasks:
+                    tasks.start_soon(run_expiry, engine)
+                    try:
+                        yield
+                    finally:
+                        tasks.cancel_scope.cancel()
+            else:
+                yield
         finally:
             engine.dispose()
 

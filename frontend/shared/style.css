@@ -240,6 +240,26 @@ fieldset {
   padding: 6px 9px;
   border-radius: 4px;
 }
+.worker-profile {
+  width: min(42rem, calc(100% - 2rem));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid #cbd5d1;
+  border-radius: 1rem;
+  color: inherit;
+}
+.worker-profile::backdrop {
+  background: rgb(15 30 24 / 55%);
+}
+.customer-review + .customer-review {
+  margin-top: 1rem;
+}
+.customer-review p,
+.review-comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .review {
   font-size: 12px;
   border-left: 3px solid var(--line);

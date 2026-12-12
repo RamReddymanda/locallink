@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!frontend/
+!frontend/**
+!pyproject.toml
+!alembic.ini
+!migrations/
+!migrations/**
+!locallink/
+!locallink/**
+locallink/static/customer/
+locallink/static/workspace/
+**/__pycache__/
+!scripts/
+!scripts/start-demo.sh

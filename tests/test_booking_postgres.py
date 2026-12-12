@@ -18,11 +18,13 @@ from locallink.booking_models import (
     Booking,
     BookingEvent,
     BookingReservation,
+    BookingReview,
     ListingServiceArea,
     Notification,
     PriceOption,
     ServiceArea,
 )
+from locallink.booking_reviews import ReviewInput, save_review
 from locallink.bookings import (
     Action,
     Approval,
@@ -207,6 +209,52 @@ def test_simultaneous_identical_submissions_create_one_request(migrated_db):
         assert list(db.scalars(select(Booking.id))) == [first["id"]]
         assert list(db.scalars(select(BookingEvent.kind))) == ["requested"]
         assert len(list(db.scalars(select(Notification.id)))) == 1
+
+
+def test_simultaneous_review_submissions_create_one_review(migrated_db):
+    with migrated_db() as connection, Session(connection) as db:
+        (_, customer, _), inputs = prepare_race(db)
+        criteria = inputs[0]
+        offer = search(db, criteria, "fixture")["priced_matches"][0]
+        result = create_booking(
+            db,
+            customer,
+            Submission(
+                **criteria.model_dump(),
+                option_id=offer["id"],
+                offer_token=offer["offer_token"],
+                action_key=uuid4().hex,
+            ),
+            "fixture",
+            24,
+        )
+        booking = db.get(Booking, result["id"])
+        booking.status = "completed"
+        booking.completed_at = now()
+        db.commit()
+        booking_id = booking.id
+
+    barrier = Barrier(2)
+
+    def submit():
+        with migrated_db() as connection, Session(connection) as db:
+            barrier.wait(timeout=10)
+            try:
+                save_review(
+                    db,
+                    booking_id,
+                    customer,
+                    ReviewInput(rating=5, comment="Fictional review."),
+                )
+            except HTTPException as error:
+                return error.status_code
+            return 201
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(submit) for _ in range(2)]
+        assert sorted(future.result(timeout=15) for future in futures) == [201, 409]
+    with migrated_db() as connection, Session(connection) as db:
+        assert list(db.scalars(select(BookingReview.booking_id))) == [booking_id]
 
 
 @pytest.mark.parametrize("quote_count", [0, 1, 2])

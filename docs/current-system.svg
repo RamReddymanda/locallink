@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="610" viewBox="0 0 960 610" role="img" aria-labelledby="title description">
+  <title id="title">Local Link current system</title>
+  <desc id="description">Customer and workspace React sites connect to FastAPI. FastAPI handles identity, catalog, booking and reviews with PostgreSQL. The booking worker expires unanswered requests. A manual booking goes from listing approval through search, request, confirmation, completion and review.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#49647b"/>
+    </marker>
+  </defs>
+  <rect width="960" height="610" rx="18" fill="#f2f6fa"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#172d40">
+    <text x="36" y="49" font-size="30" font-weight="700">Local Link · current system</text>
+    <text x="36" y="77" font-size="16" fill="#41576b">Two React sites, one FastAPI service and one PostgreSQL database</text>
+    <g fill="#fff" stroke="#b6c9d8">
+      <rect x="36" y="104" width="428" height="80" rx="12"/>
+      <rect x="496" y="104" width="428" height="80" rx="12"/>
+      <rect x="36" y="220" width="888" height="128" rx="12" fill="#e3f0fb"/>
+      <rect x="36" y="385" width="558" height="82" rx="12"/>
+      <rect x="626" y="385" width="298" height="82" rx="12"/>
+    </g>
+    <g fill="none" stroke="#49647b" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M250 184V217"/>
+      <path d="M710 184V217"/>
+      <path d="M315 348V382"/>
+      <path d="M626 426H597"/>
+    </g>
+    <g font-size="19" font-weight="700">
+      <text x="56" y="135">Customer · /customer/</text>
+      <text x="516" y="135">Professional &amp; admin · /workspace/</text>
+      <text x="56" y="251">FastAPI</text>
+      <text x="56" y="416">PostgreSQL 17 · SQLAlchemy + Alembic</text>
+      <text x="646" y="416">Booking expiry worker</text>
+    </g>
+    <g font-size="16" fill="#365168">
+      <text x="56" y="161">Search, book, approve quotes, review</text>
+      <text x="516" y="161">Publish skills and openings, manage jobs and approvals</text>
+      <text x="56" y="280">Shared sessions and role checks · catalog, listing approval and protected proofs</text>
+      <text x="56" y="305">Fixed-slot eligibility and ranking · booking and quote rules · notifications and reviews</text>
+      <text x="56" y="330">Rechecks the offer on submission and prevents overlapping confirmations</text>
+      <text x="56" y="442">Accounts, listings, proofs, openings, bookings, quotes and reviews</text>
+      <text x="646" y="442">Expires unanswered requests</text>
+    </g>
+    <text x="36" y="510" font-size="19" font-weight="700">Manual booking today</text>
+    <rect x="36" y="527" width="888" height="55" rx="12" fill="#dcefe7"/>
+    <text x="56" y="561" font-size="16" font-weight="600">Approve skill → Find a fixed slot → Request → Accept or approve quote → Complete → Review</text>
+  </g>
+</svg>

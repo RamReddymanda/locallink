@@ -70,4 +70,4 @@ jobs:
       - name: Migrate and run booking checks
         run: |
           python -m alembic upgrade head
-          python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_booking_postgres.py tests/test_smoke.py
+          python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_booking_reviews.py tests/test_booking_postgres.py tests/test_demo.py tests/test_smoke.py

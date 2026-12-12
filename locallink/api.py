@@ -19,6 +19,7 @@ from locallink.booking_catalog import (
     professional_lock,
 )
 from locallink.booking_models import ListingServiceArea, PriceOption, ServiceArea
+from locallink.booking_reviews import EMPTY_RATING, listing_reviews, rating_summaries
 from locallink.bookings import listing_changed
 from locallink.models import (
     Category,
@@ -410,18 +411,23 @@ def listing_data(listing, db, private=False):
     return result
 
 
+def is_public_listing(db, listing):
+    return (
+        listing is not None
+        and listing.status == "approved"
+        and listing.active
+        and db.get(Category, listing.category_id).active
+        and all(db.get(Service, sid).active for sid in listing.service_ids)
+    )
+
+
 @router.get("/portfolio/{proof_id}")
 def portfolio(proof_id: int, db: Session = Depends(database)):
     proof = db.get(Proof, proof_id)
     if not proof or proof.kind != "photo" or not proof.public_requested:
         raise HTTPException(404, "Photo not found")
     listing = db.get(Listing, proof.listing_id)
-    if (
-        listing.status != "approved"
-        or not listing.active
-        or not db.get(Category, listing.category_id).active
-        or not all(db.get(Service, sid).active for sid in listing.service_ids)
-    ):
+    if not is_public_listing(db, listing):
         raise HTTPException(404, "Photo not found")
     return Response(
         proof.content,
@@ -603,13 +609,47 @@ def review(
     return {"status": listing.status}
 
 
+def visible_listings(db, *conditions):
+    return [
+        listing
+        for listing in db.scalars(
+            select(Listing)
+            .where(Listing.status == "approved", Listing.active, *conditions)
+            .order_by(Listing.id)
+        )
+        if is_public_listing(db, listing)
+    ]
+
+
 @router.get("/listings")
 def public_listings(db: Session = Depends(database)):
+    listings = visible_listings(db)
+    ratings = rating_summaries(db, [listing.id for listing in listings])
     return [
-        listing_data(listing, db)
-        for listing in db.scalars(
-            select(Listing).where(Listing.status == "approved", Listing.active)
-        )
-        if db.get(Category, listing.category_id).active
-        and all(db.get(Service, sid).active for sid in listing.service_ids)
+        {
+            **listing_data(listing, db),
+            "rating_summary": ratings.get(listing.id, EMPTY_RATING),
+        }
+        for listing in listings
     ]
+
+
+@router.get("/listings/{listing_id}/worker")
+def worker_profile(listing_id: int, db: Session = Depends(database)):
+    selected = db.get(Listing, listing_id)
+    if not is_public_listing(db, selected):
+        raise HTTPException(404, "Listing not found")
+    listings = visible_listings(db, Listing.owner_id == selected.owner_id)
+    listings.sort(key=lambda listing: listing.id != listing_id)
+    reviews = listing_reviews(db, [listing.id for listing in listings])
+    return {
+        "name": db.get(User, selected.owner_id).name,
+        "listings": [
+            {
+                "id": listing.id,
+                "title": listing.title,
+                "customer_reviews": reviews[listing.id],
+            }
+            for listing in listings
+        ],
+    }

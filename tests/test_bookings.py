@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from test_onboarding import admin_login, post, register
 
 from locallink.booking_models import Booking, BookingEvent, BookingReservation
-from locallink.matching import now
+from locallink.matching import now, utc
 
 
 def key():
@@ -487,8 +487,6 @@ def test_completion_supersedes_adjustment_and_retains_reservation(
     )
     with Session(app.state.engine) as db:
         starts = db.get(Booking, bid).starts_at
-    from locallink.matching import utc
-
     monkeypatch.setattr(
         "locallink.bookings.now", lambda: utc(starts) + timedelta(minutes=1)
     )
@@ -525,3 +523,137 @@ def test_completion_supersedes_adjustment_and_retains_reservation(
     )
     with Session(app.state.engine) as db:
         assert db.get(BookingReservation, bid).released_at is None
+
+
+def test_completed_booking_reviews_can_be_edited_and_stay_with_the_skill(
+    scenario, monkeypatch
+):
+    app, client, provider, customer, listing_id, listing, _, opening, criteria, _ = (
+        scenario
+    )
+    first, _ = submit_request(client, criteria, "hourly")
+    path = f"/bookings/{first['id']}/review"
+    feedback = {"rating": 4, "comment": "Clear explanations."}
+    assert post(client, path, feedback).status_code == 409
+
+    login(client, provider)
+    other = ok(
+        post(client, "/professional/listings", dict(listing, title="Exam coaching")),
+        201,
+    )["id"]
+    private = ok(
+        post(client, "/professional/listings", dict(listing, title="Private draft")),
+        201,
+    )["id"]
+    second_start = datetime.fromisoformat(opening["starts_at"]) + timedelta(days=1)
+    second_end = datetime.fromisoformat(opening["ends_at"]) + timedelta(days=1)
+    second_times = {
+        "starts_at": second_start.isoformat(),
+        "ends_at": second_end.isoformat(),
+    }
+    future_times = {
+        "starts_at": (second_start + timedelta(days=1)).isoformat(),
+        "ends_at": (second_end + timedelta(days=1)).isoformat(),
+    }
+    ok(post(client, "/professional/availability", {**opening, **second_times}), 201)
+    ok(post(client, "/professional/availability", {**opening, **future_times}), 201)
+    ok(post(client, f"/bookings/{first['id']}/accept", key()))
+    admin_login(client)
+    ok(post(client, f"/admin/listings/{other}/review", {"decision": "approved"}))
+    login(client, customer)
+    second, _ = submit_request(client, {**criteria, **second_times}, "hourly")
+    login(client, provider)
+    ok(post(client, f"/bookings/{second['id']}/accept", key()))
+    monkeypatch.setattr(
+        "locallink.bookings.now", lambda: second_start + timedelta(minutes=1)
+    )
+    final = quote("1550", "final")
+    del final["purpose"], final["action_key"]
+    for booking in (first, second):
+        completed = ok(
+            post(
+                client,
+                f"/bookings/{booking['id']}/complete",
+                {
+                    **key(),
+                    "accepted_revision": 1,
+                    "work_summary": "Finished tutoring",
+                    "final_quote": final,
+                },
+            )
+        )
+        assert completed["final_status"] == "awaiting_approval"
+    assert post(client, path, feedback).status_code == 403
+    register(client, "other-review-customer@example.test", "customer")
+    assert post(client, path, feedback).status_code == 404
+    login(client, customer)
+    assert client.put("/api" + path, json=feedback).status_code == 404
+    for invalid in [
+        {**feedback, "rating": 0},
+        {**feedback, "rating": 4.5},
+        {**feedback, "comment": "  "},
+        {**feedback, "listing_id": other},
+    ]:
+        assert post(client, path, invalid).status_code == 422
+    created = ok(post(client, path, feedback), 201)
+    assert created["updated_at"] is None
+    assert post(client, path, feedback).status_code == 409
+    ok(
+        post(
+            client,
+            f"/bookings/{second['id']}/review",
+            {"rating": 5, "comment": "Helpful practice."},
+        ),
+        201,
+    )
+
+    listings = {row["id"]: row for row in ok(client.get("/api/listings"))}
+    assert listings[listing_id]["rating_summary"] == {"average": 4.5, "count": 2}
+    assert listings[other]["rating_summary"] == {"average": None, "count": 0}
+    matches = ok(post(client, "/matches", {**criteria, **future_times}))
+    assert matches["priced_matches"]
+    assert all(
+        offer["rating_summary"] == {"average": 4.5, "count": 2}
+        for offer in matches["priced_matches"] + matches["quote_required"]
+    )
+
+    edited = {"rating": 5, "comment": "Clear explanations and useful examples."}
+    assert client.put("/api" + path, json={**edited, "comment": ""}).status_code == 422
+    updated = ok(client.put("/api" + path, json=edited))
+    assert updated["created_at"] == created["created_at"]
+    assert updated["updated_at"]
+    detail = ok(client.get(f"/api/bookings/{first['id']}"))
+    assert detail["customer_review"] == updated
+    assert detail["final_status"] == "awaiting_approval"
+    register(client, "review-outsider@example.test", "customer")
+    assert client.put("/api" + path, json=feedback).status_code == 404
+
+    client.cookies.clear()
+    profile = ok(client.get(f"/api/listings/{listing_id}/worker"))
+    selected, sibling = profile["listings"]
+    assert selected["id"] == listing_id
+    assert updated in selected["customer_reviews"]
+    assert set(selected["customer_reviews"][0]) == {
+        "rating",
+        "comment",
+        "created_at",
+        "updated_at",
+    }
+    assert sibling == {"id": other, "title": "Exam coaching", "customer_reviews": []}
+    assert client.get(f"/api/listings/{private}/worker").status_code == 404
+    listings = {row["id"]: row for row in ok(client.get("/api/listings"))}
+    assert listings[listing_id]["rating_summary"] == {"average": 5.0, "count": 2}
+
+
+def test_cancelled_booking_cannot_be_reviewed(scenario):
+    _, client, _, _, _, _, _, _, criteria, _ = scenario
+    booking, _ = submit_request(client, criteria, "hourly")
+    ok(post(client, f"/bookings/{booking['id']}/cancel", key()))
+    assert (
+        post(
+            client,
+            f"/bookings/{booking['id']}/review",
+            {"rating": 4, "comment": "This booking was cancelled."},
+        ).status_code
+        == 409
+    )

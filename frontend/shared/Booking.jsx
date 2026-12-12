@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { BookingReview, RatingSummary } from "./Reviews";
 
 const estimateNotice =
   "The final amount may vary if the work or materials change. The professional must send a revised amount for your approval.";
@@ -285,7 +286,12 @@ export function ListingBookingFields({
   );
 }
 
-export function CustomerBooking({ catalog }) {
+export function CustomerBooking({
+  catalog,
+  ratings,
+  onReviewSaved,
+  openProfile,
+}) {
   const { areas, error: areaError } = useAreas();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -521,6 +527,8 @@ export function CustomerBooking({ catalog }) {
               <Offer
                 key={row.id}
                 row={row}
+                rating={ratings[row.listing_id]}
+                openProfile={openProfile}
                 select={() => setSelected({ ...row, action_key: actionKey() })}
               />
             ))}
@@ -531,6 +539,8 @@ export function CustomerBooking({ catalog }) {
               <Offer
                 key={row.id}
                 row={row}
+                rating={ratings[row.listing_id]}
+                openProfile={openProfile}
                 select={
                   row.quote_reason === "custom_quote"
                     ? () => setSelected({ ...row, action_key: actionKey() })
@@ -563,17 +573,33 @@ export function CustomerBooking({ catalog }) {
           </section>
         )}
       </section>
-      <BookingHistory role="customer" version={version} />
+      <BookingHistory
+        role="customer"
+        version={version}
+        onReviewSaved={onReviewSaved}
+      />
     </>
   );
 }
 
-function Offer({ row, select }) {
+function Offer({ row, select, rating, openProfile }) {
   return (
     <article className="booking-fields">
       <h4>
         {row.professional} · {row.title}
       </h4>
+      {openProfile && (
+        <p>
+          <RatingSummary summary={rating ?? row.rating_summary} />{" "}
+          <button
+            className="quiet"
+            type="button"
+            onClick={() => openProfile(row.listing_id)}
+          >
+            View worker profile
+          </button>
+        </p>
+      )}
       <p>
         {row.experience} years of experience · {time(row.starts_at)} –{" "}
         {time(row.ends_at)}
@@ -767,7 +793,7 @@ export function ProfessionalBooking({ listings }) {
   );
 }
 
-function BookingHistory({ role, version, onChange }) {
+function BookingHistory({ role, version, onChange, onReviewSaved }) {
   const [rows, setRows] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState("");
@@ -833,6 +859,14 @@ function BookingHistory({ role, version, onChange }) {
         <BookingDetail
           key={detail.id}
           row={detail}
+          onReviewSaved={async (review) => {
+            setDetail((current) =>
+              current?.id === detail.id
+                ? { ...current, customer_review: review }
+                : current,
+            );
+            await onReviewSaved?.();
+          }}
           refresh={async () => {
             await refresh();
             await onChange?.();
@@ -889,7 +923,7 @@ function BookingHistory({ role, version, onChange }) {
   );
 }
 
-function BookingDetail({ row, refresh }) {
+function BookingDetail({ row, refresh, onReviewSaved }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [budget, setBudget] = useState(false);
@@ -986,6 +1020,14 @@ function BookingDetail({ row, refresh }) {
       )}
       {row.final_status && <p>Final amount {label(row.final_status)}</p>}
       {row.work_summary && <p>{row.work_summary}</p>}
+      {customer && row.status === "completed" && (
+        <BookingReview
+          bookingId={row.id}
+          review={row.customer_review}
+          onSaved={onReviewSaved}
+          refresh={refresh}
+        />
+      )}
       {accepted && (
         <Quote quote={accepted} heading="Previously approved terms" />
       )}

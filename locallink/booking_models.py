@@ -115,6 +115,19 @@ class Booking(Base):
     work_summary: Mapped[str | None] = mapped_column(Text)
 
 
+class BookingReview(Base):
+    __tablename__ = "booking_reviews"
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="valid_booking_review_rating"),
+    )
+
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id"), primary_key=True)
+    rating: Mapped[int]
+    comment: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class BookingQuote(Base):
     __tablename__ = "booking_quotes"
     __table_args__ = (UniqueConstraint("booking_id", "revision"),)

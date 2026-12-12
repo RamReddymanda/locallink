@@ -66,6 +66,18 @@ To add fictional localities for a demo and process unanswered requests locally, 
 
 A deployment scheduler can run `python -m locallink.manage expire-bookings` once per minute. The API also checks expiry when handling requests. Set `BOOKING_TIMEOUT_HOURS` to change the default of 24 hours for future requests. Set the same persistent random `OFFER_SIGNING_KEY` on all API workers. A single local process can use its generated key.
 
+## Public demo
+
+The [Render Blueprint](render.yaml) provisions a free HTTPS web service and a separate PostgreSQL 17 database in Singapore. The database expires after 30 days. The web service sleeps when idle and can take about a minute to wake. Booking expiry runs once a minute while the app is awake and catches up on wake.
+
+1. In the [Render Dashboard](https://dashboard.render.com/), select **New → Blueprint**, connect the repository, and select the branch containing the Dockerfile and Blueprint.
+2. Set `DEMO_CUSTOMER_PASSWORD`, `DEMO_PROFESSIONAL_PASSWORD` and `DEMO_ADMIN_PASSWORD` to three distinct passwords of 12–128 characters. Store them in the dashboard and share access privately with authorized reviewers. Redeploys preserve existing account passwords.
+3. Open `/health/ready`, `/customer/` and `/workspace/` on the HTTPS URL Render provides. Both sites use the same service and session cookie.
+
+The container builds both sites, migrates the database, and seeds fictional fixtures on startup. Use a dedicated demo database and fictional input throughout the walkthrough. The three role logins are `customer@locallink.example`, `professional@locallink.example`, and `admin@locallink.example`. Use separate browser profiles when switching roles. The customer can search for **Tutoring** in **Demo North (fictional)**. The seeded tutor charges ₹480/hour and has 9 a.m.–5 p.m. IST openings for the next two weeks. A restart adds upcoming openings. The admin can review the separate pending **Computer help (fictional)** listing.
+
+For a mobile demo, request an upcoming slot as the customer, accept it as the professional, and check the confirmed status in customer history. Once the appointment has started, mark it complete as the professional and post or edit the review as the customer.
+
 ## Check and build
 
 The login and onboarding API tests call FastAPI directly and use a temporary SQLite database. Run them independently of the frontend build and PostgreSQL service.
@@ -74,7 +86,7 @@ The login and onboarding API tests call FastAPI directly and use a temporary SQL
 .\.venv\Scripts\python.exe -m pytest -v tests/test_auth.py tests/test_onboarding.py
 ```
 
-The [Backend API CI workflow](.github/workflows/backend-api.yml) runs that command on branch pushes (including merges), pull requests and GitHub merge queue checks. Look for the **Backend API tests** job in GitHub Actions.
+The [Backend API CI workflow](.github/workflows/backend-api.yml) runs on branch pushes (including merges), pull requests and GitHub merge queue checks. It runs login and onboarding tests in one job, and matching, booking, reviews, demo seed and smoke tests against migrated PostgreSQL in the other.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -m "not integration"

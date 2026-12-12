@@ -85,7 +85,7 @@ Use a stable ordering for any remaining ties. An experience threshold filters re
 | **PAY-01** | The professional records completed work and the final amount. If the amount differs from the agreed estimate or quote, keep the earlier terms in history and require customer approval of the exact revision before recording payment against the new amount. Estimates may vary with work or materials. The estimate notice explains the approval rule. |
 | **PAY-02** | Support in-app checkout and mark an in-app payment complete only after the payment service confirms it. Failed or retried attempts retain a clear status and must not record duplicate payments. The challenge build can demonstrate this with clearly labeled test-mode payments. |
 | **PAY-03** | For direct payment, let the customer record that they paid and the professional confirm receipt. Show pending confirmation until both actions are recorded. |
-| **REV-01** | The customer can leave one rating and comment per completed booking. Attribute the review to the skill listing used for that booking. |
+| **REV-01** | The customer who booked can leave one rating and comment as soon as the job is marked complete, regardless of payment status. The customer can edit both fields. Attribute the review to the booked skill listing, show individual reviews grouped by listing on the worker profile, and show each listing's average rating and review count in search. |
 | **FEE-01** | Keep the work amount, customer payment, and platform fee as separate records. When enabled, fees are charged to the professional for eligible work and can apply to direct-payment and in-app jobs. Save the fee applied to each job so future rate changes preserve past amounts. Rates, eligible events and collection rules remain open. Disable fee assessment and collection until those decisions are made. |
 
 ## 7. Data and release requirements
@@ -142,7 +142,7 @@ Ramesh's cap is **₹600 per hour**. The original examples used both **9–11 a.
 | **AC-06** | One professional has two skills. The admin approves one listing and leaves one pending. | Only the approved listing appears in all customer paths. Certificate files remain private. |
 | **AC-07** | The same professional accepts overlapping requests for two different skills. | At most one confirms. The other customer can find another match. |
 | **AC-08** | An AI request omits the date, or the offered slot changes before submission. | Ask for the date or show the changed terms. Submit only after the required information and authorization are present. |
-| **AC-09** | A professional proposes a changed amount after work. The customer accepts and pays directly. | Keep the original terms in history, show direct payment pending until the professional confirms receipt, then allow one review for the completed booking. |
+| **AC-09** | A professional proposes a changed amount after work. The customer accepts and pays directly. | Keep the original terms in history and show direct payment pending until the professional confirms receipt. The customer can leave one review as soon as the job is marked complete. |
 | **AC-10** | A test checkout succeeds and its confirmation is delivered twice. | Record one successful in-app payment. Keep the test checkout visibly distinguished in the demo. |
 | **AC-11** | A user supplies a 9 a.m.–noon flexible window and requests one hour. The professional is free for two hours inside that window. | Offer a valid one-hour appointment within the window and show its actual start, end and estimate. |
 

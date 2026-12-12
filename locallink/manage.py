@@ -1,12 +1,14 @@
 """Explicit local setup commands. Admin passwords are entered interactively."""
 
 import argparse
+import os
 import time
 from getpass import getpass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from locallink.booking_catalog import catalog_lock
 from locallink.booking_models import ServiceArea
 from locallink.bookings import expire_bookings
 from locallink.config import Settings
@@ -16,6 +18,7 @@ from locallink.security import hash_password
 
 
 def seed(db):
+    catalog_lock(db, exclusive=True)
     for name, services in {
         "technical": ["Electrical repairs", "Computer repair"],
         "education": ["Tutoring"],
@@ -40,6 +43,7 @@ def main():
         choices=[
             "seed",
             "seed-booking-demo",
+            "seed-public-demo",
             "admin",
             "expire-bookings",
             "booking-worker",
@@ -58,6 +62,24 @@ def main():
                 ):
                     db.add(ServiceArea(locality=locality))
             db.commit()
+            return
+        if args.command == "seed-public-demo":
+            from locallink.demo import DEMO_IDENTITIES, seed_public_demo
+
+            passwords = {
+                role: os.environ.get(f"DEMO_{role.upper()}_PASSWORD", "")
+                for role in DEMO_IDENTITIES
+            }
+            if any(
+                not 12 <= len(password) <= 128 or password != password.strip()
+                for password in passwords.values()
+            ) or len(set(passwords.values())) != len(passwords):
+                raise SystemExit(
+                    "Set three distinct demo passwords of 12–128 characters"
+                )
+            seed(db)
+            seed_public_demo(db, passwords)
+            print("Public demo fixtures ready")
             return
         if args.command in {"expire-bookings", "booking-worker"}:
             while True:

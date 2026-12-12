@@ -3,6 +3,7 @@ import { api, setCsrf } from "./api";
 import { Professional } from "./Professional";
 import { Admin } from "./Admin";
 import { CustomerBooking, LocalityAdmin } from "./Booking";
+import { RatingSummary, WorkerProfile } from "./Reviews";
 
 export function Field({ label, ...props }) {
   return (
@@ -161,6 +162,7 @@ export default function App({ site }) {
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState([]);
   const [listings, setListings] = useState([]);
+  const [profileListing, setProfileListing] = useState(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState(
     new URLSearchParams(location.search).get("q") || "",
@@ -174,6 +176,9 @@ export default function App({ site }) {
   async function loadCatalog() {
     setCatalog((await api.get("/catalog")).data);
   }
+  async function loadListings() {
+    setListings((await api.get("/listings")).data);
+  }
   useEffect(() => {
     const expired = () => setSession(null);
     window.addEventListener("session-expired", expired);
@@ -185,11 +190,7 @@ export default function App({ site }) {
       })
       .finally(() => setLoading(false));
     loadCatalog().catch((e) => setError(e.message));
-    if (!workspace)
-      api
-        .get("/listings")
-        .then((r) => setListings(r.data))
-        .catch((e) => setError(e.message));
+    if (!workspace) loadListings().catch((e) => setError(e.message));
     return () => window.removeEventListener("session-expired", expired);
   }, [workspace]);
   async function enroll(role) {
@@ -292,7 +293,14 @@ export default function App({ site }) {
                 </button>
               </section>
             ) : session.roles.includes("customer") ? (
-              <CustomerBooking catalog={catalog} />
+              <CustomerBooking
+                catalog={catalog}
+                ratings={Object.fromEntries(
+                  listings.map((l) => [l.id, l.rating_summary]),
+                )}
+                onReviewSaved={loadListings}
+                openProfile={setProfileListing}
+              />
             ) : (
               <button disabled={busy} onClick={() => enroll("customer")}>
                 Enroll as a customer
@@ -350,7 +358,17 @@ export default function App({ site }) {
                     .includes(filter.toLowerCase()),
                 )
                 .map((l) => (
-                  <ListingCard key={l.id} listing={l} />
+                  <ListingCard key={l.id} listing={l}>
+                    <p>
+                      <RatingSummary summary={l.rating_summary} />
+                    </p>
+                    <button
+                      className="quiet"
+                      onClick={() => setProfileListing(l.id)}
+                    >
+                      View worker profile
+                    </button>
+                  </ListingCard>
                 ))}
             </div>
             {!listings.length && (
@@ -362,6 +380,13 @@ export default function App({ site }) {
           </section>
         )}
       </main>
+      {profileListing !== null && (
+        <WorkerProfile
+          key={profileListing}
+          listingId={profileListing}
+          onClose={() => setProfileListing(null)}
+        />
+      )}
       <footer>
         <span className="brand">locallink</span>
         <p>Built around your neighbourhood.</p>

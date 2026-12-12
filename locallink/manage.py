@@ -64,19 +64,9 @@ def main():
             db.commit()
             return
         if args.command == "seed-public-demo":
-            from locallink.demo import DEMO_IDENTITIES, seed_public_demo
+            from locallink.demo import demo_passwords, seed_public_demo
 
-            passwords = {
-                role: os.environ.get(f"DEMO_{role.upper()}_PASSWORD", "")
-                for role in DEMO_IDENTITIES
-            }
-            if any(
-                not 12 <= len(password) <= 128 or password != password.strip()
-                for password in passwords.values()
-            ) or len(set(passwords.values())) != len(passwords):
-                raise SystemExit(
-                    "Set three distinct demo passwords of 12–128 characters"
-                )
+            passwords = demo_passwords(os.environ)
             seed(db)
             seed_public_demo(db, passwords)
             print("Public demo fixtures ready")

@@ -25,6 +25,27 @@ DEMO_LOCALITY = "Demo North (fictional)"
 DEMO_TUTOR = "School maths tutoring (fictional)"
 
 
+def demo_passwords(environment):
+    passwords = {}
+    seen = {}
+    errors = []
+    for role in DEMO_IDENTITIES:
+        key = f"DEMO_{role.upper()}_PASSWORD"
+        password = environment.get(key, "").strip()
+        if not password:
+            errors.append(f"{key} is missing or empty")
+        elif not 12 <= len(password) <= 128:
+            errors.append(f"{key} must contain 12–128 characters")
+        elif password in seen:
+            errors.append(f"{key} must differ from {seen[password]}")
+        else:
+            seen[password] = key
+            passwords[role] = password
+    if errors:
+        raise SystemExit("Demo password configuration: " + ". ".join(errors) + ".")
+    return passwords
+
+
 def seed_public_demo(db, passwords):
     catalog_lock(db, exclusive=True)
     users = {}

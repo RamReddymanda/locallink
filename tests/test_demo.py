@@ -1,13 +1,47 @@
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from locallink.booking_api import IST
 from locallink.booking_models import AvailabilityWindow, PriceOption, ServiceArea
-from locallink.demo import DEMO_IDENTITIES, DEMO_LOCALITY, DEMO_TUTOR, seed_public_demo
+from locallink.demo import (
+    DEMO_IDENTITIES,
+    DEMO_LOCALITY,
+    DEMO_TUTOR,
+    demo_passwords,
+    seed_public_demo,
+)
 from locallink.models import Listing, Review, Service, User
+
+
+def test_demo_password_errors_identify_settings_without_values():
+    with pytest.raises(SystemExit) as error:
+        demo_passwords({"DEMO_PROFESSIONAL_PASSWORD": "fictional"})
+    message = str(error.value)
+    assert "DEMO_CUSTOMER_PASSWORD is missing or empty" in message
+    assert "DEMO_PROFESSIONAL_PASSWORD must contain 12–128 characters" in message
+    assert "DEMO_ADMIN_PASSWORD is missing or empty" in message
+    assert "fictional" not in message
+
+
+def test_demo_passwords_follow_sign_in_whitespace_and_separate_roles():
+    environment = {
+        "DEMO_CUSTOMER_PASSWORD": "customer-demo-secret",
+        "DEMO_PROFESSIONAL_PASSWORD": "professional-demo-secret",
+        "DEMO_ADMIN_PASSWORD": "  customer-demo-secret\n",
+    }
+    with pytest.raises(SystemExit) as error:
+        demo_passwords(environment)
+    assert "DEMO_ADMIN_PASSWORD must differ from DEMO_CUSTOMER_PASSWORD" in str(
+        error.value
+    )
+    assert "customer-demo-secret" not in str(error.value)
+
+    environment["DEMO_ADMIN_PASSWORD"] = "  administrator-demo-secret\n"
+    assert demo_passwords(environment)["admin"] == "administrator-demo-secret"
 
 
 def test_public_demo_can_be_reseeded_and_booked(app, monkeypatch):

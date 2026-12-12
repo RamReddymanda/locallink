@@ -67,7 +67,19 @@ jobs:
         run: |
           python -m pip install --upgrade 'pip>=25.1'
           python -m pip install -e . --group dev
-      - name: Migrate and run booking checks
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Build both sites for the smoke tests
         run: |
-          python -m alembic upgrade head
-          python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_booking_reviews.py tests/test_booking_postgres.py tests/test_demo.py tests/test_smoke.py
+          npm ci
+          npm run build
+
+      - name: Apply database migrations
+        run: python -m alembic upgrade head
+
+      - name: Run booking and smoke checks
+        run: python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_booking_reviews.py tests/test_booking_postgres.py tests/test_demo.py tests/test_smoke.py

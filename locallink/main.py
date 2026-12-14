@@ -17,6 +17,7 @@ from locallink.booking_api import router as booking_router
 from locallink.bookings import expire_bookings
 from locallink.config import Settings
 from locallink.db import make_engine
+from locallink.portfolio import R2Portfolio
 
 logger = logging.getLogger(__name__)
 package_dir = Path(__file__).resolve().parent
@@ -57,6 +58,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="Local Link", lifespan=lifespan)
     application.state.settings = settings
+    application.state.portfolio_store = (
+        R2Portfolio(settings) if settings.r2_account_id else None
+    )
     application.state.offer_signing_key = (
         settings.offer_signing_key or secrets.token_hex(32)
     )

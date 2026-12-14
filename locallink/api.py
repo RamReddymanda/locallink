@@ -31,6 +31,7 @@ from locallink.models import (
     Service,
     User,
 )
+from locallink.portfolio import portfolio_ids, proof_bytes
 from locallink.security import (
     SITE_ROLES,
     current_site,
@@ -368,7 +369,7 @@ def submit(
     return {"id": listing.id, "status": listing.status}
 
 
-def listing_data(listing, db, private=False):
+def listing_data(listing, db, private=False, photos=None):
     owner = db.get(User, listing.owner_id)
     result = {
         "id": listing.id,
@@ -411,24 +412,21 @@ def listing_data(listing, db, private=False):
             if (s := db.get(Service, sid))
         ],
     }
-    result["portfolio"] = (
-        [
-            p.id
-            for p in db.scalars(
-                select(Proof).where(
-                    Proof.listing_id == listing.id,
-                    Proof.kind == "photo",
-                    Proof.public_requested,
-                )
-            )
-        ]
-        if listing.status == "approved" and listing.active
-        else []
-    )
+    if photos is None:
+        photos = (
+            portfolio_ids(db, [listing.id]).get(listing.id, [])
+            if is_public_listing(db, listing)
+            else []
+        )
+    result["portfolio"] = photos
     if private:
         result["proofs"] = [
             {"id": proof.id, "filename": proof.filename, "kind": proof.kind}
-            for proof in db.scalars(select(Proof).where(Proof.listing_id == listing.id))
+            for proof in db.execute(
+                select(Proof.id, Proof.filename, Proof.kind)
+                .where(Proof.listing_id == listing.id)
+                .order_by(Proof.id)
+            )
         ]
         result["custom_services"] = listing.custom_services
         result["reviews"] = [
@@ -453,7 +451,7 @@ def is_public_listing(db, listing):
 
 
 @router.get("/portfolio/{proof_id}")
-def portfolio(proof_id: int, db: Session = Depends(database)):
+def portfolio(proof_id: int, request: Request, db: Session = Depends(database)):
     proof = db.get(Proof, proof_id)
     if not proof or proof.kind != "photo" or not proof.public_requested:
         raise HTTPException(404, "Photo not found")
@@ -461,7 +459,7 @@ def portfolio(proof_id: int, db: Session = Depends(database)):
     if not is_public_listing(db, listing):
         raise HTTPException(404, "Photo not found")
     return Response(
-        proof.content,
+        proof_bytes(proof, request.app.state.portfolio_store),
         media_type=proof.content_type,
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
@@ -510,6 +508,7 @@ class ProofInput(Input):
 def upload_proof(
     listing_id: int,
     data: ProofInput,
+    request: Request,
     user: User = Depends(professional),
     db: Session = Depends(database),
 ):
@@ -539,13 +538,20 @@ def upload_proof(
         raise HTTPException(422, "Certificates must stay private")
     if data.kind == "photo" and data.content_type == "application/pdf":
         raise HTTPException(422, "Choose an image for a portfolio photo")
+    store = request.app.state.portfolio_store
+    object_key = (
+        store.upload(content, data.content_type)
+        if store and data.public_requested
+        else None
+    )
     db.add(
         Proof(
             listing_id=listing.id,
             filename=data.filename,
             kind=data.kind,
             content_type=data.content_type,
-            content=content,
+            content=None if object_key else content,
+            object_key=object_key,
             public_requested=data.public_requested,
         )
     )
@@ -573,7 +579,7 @@ def download_proof(
     ):
         raise HTTPException(404, "Proof not found")
     return Response(
-        proof.content,
+        proof_bytes(proof, request.app.state.portfolio_store),
         media_type=proof.content_type,
         headers={
             "Content-Disposition": 'attachment; filename="proof"',
@@ -662,10 +668,12 @@ def visible_listings(db, *conditions):
 @router.get("/listings")
 def public_listings(db: Session = Depends(database)):
     listings = visible_listings(db)
-    ratings = rating_summaries(db, [listing.id for listing in listings])
+    listing_ids = [listing.id for listing in listings]
+    ratings = rating_summaries(db, listing_ids)
+    photos = portfolio_ids(db, listing_ids)
     return [
         {
-            **listing_data(listing, db),
+            **listing_data(listing, db, photos=photos.get(listing.id, [])),
             "rating_summary": ratings.get(listing.id, EMPTY_RATING),
         }
         for listing in listings

@@ -44,6 +44,12 @@ Provision an admin through the trusted local terminal. The password is requested
 
 Public registration accepts Customer and Professional only. Admins can add catalog entries, resolve custom service names and review each listing. Professionals can correct and resubmit listings and attach PDF, PNG or JPEG proofs up to 2 MB. Certificates remain restricted to the owner and admins. A portfolio photo becomes public only when its owner requests display and the listing is approved. Edits or new proofs return a listing to pending review. File downloads use server authorization.
 
+### Portfolio photo storage
+
+Approved portfolio photos appear on discovery cards and appointment results. For Cloudflare R2, create a private **Standard** bucket, generate an Object Read & Write token restricted to that bucket, and set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the server environment. On Render, set the values in the web service's **Environment** tab. Apply migrations before starting the server.
+
+Only new photos marked for public display go to R2. The application checks listing approval and consent before serving a photo. Private uploads and old photo bytes stay in PostgreSQL. A deployment without R2 settings stores new photos in PostgreSQL. Keep the R2 settings in place once photos are stored there. [Cloudflare R2 setup](https://developers.cloudflare.com/r2/get-started/s3/).
+
 For frontend hot reload, run the API and the two commands below in separate terminals. Their API proxy targets port 8000.
 
 ```powershell

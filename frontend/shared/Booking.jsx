@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Search } from "lucide-react";
 import { api } from "./api";
+import { PortfolioPhotos } from "./PortfolioPhotos";
 import { BookingReview, RatingSummary } from "./Reviews";
 
 const estimateNotice =
@@ -652,6 +653,7 @@ function Offer({ row, select, rating, openProfile }) {
       <h4>
         {row.professional} · {row.title}
       </h4>
+      <PortfolioPhotos photos={row.portfolio} title={row.listing_title} />
       {openProfile && (
         <p>
           <RatingSummary summary={rating ?? row.rating_summary} />{" "}

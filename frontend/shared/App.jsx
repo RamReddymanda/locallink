@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api, apiBase, setCsrf } from "./api";
 import { Professional } from "./Professional";
+import { PortfolioPhotos } from "./PortfolioPhotos";
 import { Admin } from "./Admin";
 import { CustomerBooking, LocalityAdmin } from "./Booking";
 import { RatingSummary, WorkerProfile } from "./Reviews";
@@ -62,6 +63,7 @@ export function ListingCard({ listing, children }) {
         </span>
       </div>
       <h3>{listing.title}</h3>
+      <PortfolioPhotos photos={listing.portfolio} title={listing.title} />
       <p>{listing.description}</p>
       <div className="services">
         {listing.services.map((s) => (
@@ -85,14 +87,6 @@ export function ListingCard({ listing, children }) {
         </p>
       ))}
       {listing.details && <p>{listing.details}</p>}
-      {listing.portfolio?.map((id) => (
-        <img
-          className="portfolio"
-          key={id}
-          src={`/api/portfolio/${id}`}
-          alt={`Portfolio example for ${listing.title}`}
-        />
-      ))}
       {listing.proofs?.map((p) => (
         <p key={p.id}>
           <a href={`${apiBase}/proofs/${p.id}`}>

@@ -41,6 +41,7 @@ from locallink.bookings import (
 )
 from locallink.matching import Criteria, Interval, now, search, utc
 from locallink.models import Listing, User
+from locallink.portfolio import portfolio_ids
 from locallink.security import (
     current_site,
     current_user,
@@ -228,9 +229,13 @@ def matches(
 ):
     results = search(db, data, request.app.state.offer_signing_key)
     offers = results["priced_matches"] + results["quote_required"]
-    ratings = rating_summaries(db, {offer["listing_id"] for offer in offers})
+    listing_ids = {offer["listing_id"] for offer in offers}
+    ratings = rating_summaries(db, listing_ids)
+    photos = portfolio_ids(db, listing_ids)
     for offer in offers:
-        offer["rating_summary"] = ratings.get(offer["listing_id"], EMPTY_RATING)
+        listing_id = offer["listing_id"]
+        offer["rating_summary"] = ratings.get(listing_id, EMPTY_RATING)
+        offer["portfolio"] = photos.get(listing_id, [])[:1]
     return results
 
 

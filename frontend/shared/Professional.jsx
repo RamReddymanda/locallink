@@ -267,10 +267,13 @@ export function Professional({ catalog }) {
 
 function ProofUpload({ listingId, refresh }) {
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("certificate");
   async function submit(event) {
     event.preventDefault();
     setError("");
+    setStatus("");
     setBusy(true);
     const form = event.target;
     const values = new FormData(form);
@@ -281,7 +284,7 @@ function ProofUpload({ listingId, refresh }) {
       const content = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = reject;
+        reader.onerror = () => reject(new Error("Could not read this file"));
         reader.readAsDataURL(file);
       });
       await api.post(`/professional/listings/${listingId}/proofs`, {
@@ -292,6 +295,8 @@ function ProofUpload({ listingId, refresh }) {
         public_requested: values.get("public_requested") === "on",
       });
       form.reset();
+      setKind("certificate");
+      setStatus("Upload received. This listing is awaiting review.");
       await refresh();
     } catch (e) {
       setError(e.message);
@@ -301,28 +306,46 @@ function ProofUpload({ listingId, refresh }) {
   }
   return (
     <details>
-      <summary>Attach proof for review</summary>
+      <summary>Upload a photo or document</summary>
       <form onSubmit={submit}>
         <label>
-          Proof type
-          <select name="kind">
-            <option value="certificate">Certificate</option>
-            <option value="photo">Photo</option>
+          File type
+          <select
+            name="kind"
+            value={kind}
+            onChange={(event) => setKind(event.target.value)}
+          >
+            <option value="certificate">Private document</option>
+            <option value="photo">Portfolio photo</option>
           </select>
         </label>
         <Field
-          label="PDF, PNG or JPEG, up to 2 MB"
+          key={kind}
+          label={
+            kind === "photo"
+              ? "PNG or JPEG, up to 2 MB"
+              : "PDF, PNG or JPEG, up to 2 MB"
+          }
           name="file"
           type="file"
-          accept="application/pdf,image/png,image/jpeg"
+          accept={
+            kind === "photo"
+              ? "image/png,image/jpeg"
+              : "application/pdf,image/png,image/jpeg"
+          }
           required
         />
-        <label className="checkbox">
-          <input type="checkbox" name="public_requested" />
-          Show this portfolio photo publicly after approval
-        </label>
+        {kind === "photo" ? (
+          <label className="checkbox">
+            <input type="checkbox" name="public_requested" />
+            Show this photo on my customer card after approval
+          </label>
+        ) : (
+          <p>Only you and authorized reviewers can see this document.</p>
+        )}
         <button disabled={busy}>Upload for review</button>
       </form>
+      {status && <p role="status">{status}</p>}
       {error && (
         <p role="alert" className="error">
           {error}

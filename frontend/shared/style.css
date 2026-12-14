@@ -229,7 +229,13 @@
   details > form {
     @apply my-3;
   }
-  .portfolio {
-    @apply my-2 max-h-72 w-full rounded-xl object-contain;
+  .portfolio-photos {
+    @apply my-2 flex gap-2 overflow-x-auto pb-1;
+  }
+  .portfolio-photo {
+    @apply block w-36 shrink-0 overflow-hidden rounded-xl bg-mint sm:w-48;
+  }
+  .portfolio-photo img {
+    @apply aspect-[4/3] h-auto w-full object-cover;
   }
 }

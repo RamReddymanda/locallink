@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -133,6 +134,36 @@ def quote(amount, purpose="initial"):
         "included_scope": "Lesson materials included",
         **key(),
     }
+
+
+def test_appointment_cards_only_include_approved_public_photos(scenario):
+    _, client, provider, customer, listing_id, _, _, _, criteria, _ = scenario
+    login(client, provider)
+    upload_path = f"/professional/listings/{listing_id}/proofs"
+    photo = {
+        "filename": "fictional.png",
+        "kind": "photo",
+        "content_type": "image/png",
+        "content": base64.b64encode(
+            b"\x89PNG\r\n\x1a\nfictional appointment photo"
+        ).decode(),
+    }
+    ok(post(client, upload_path, photo), 201)
+    ok(post(client, upload_path, {**photo, "public_requested": True}), 201)
+    [listing] = ok(client.get("/api/professional/listings"))
+    private, public = listing["proofs"]
+
+    login(client, customer, site="customer")
+    pending = ok(post(client, "/matches", criteria))
+    assert pending["priced_matches"] + pending["quote_required"] == []
+    admin_login(client)
+    ok(post(client, f"/admin/listings/{listing_id}/review", {"decision": "approved"}))
+    login(client, customer, site="customer")
+    approved = ok(post(client, "/matches", criteria))
+    offers = approved["priced_matches"] + approved["quote_required"]
+    assert offers and all(offer["portfolio"] == [public["id"]] for offer in offers)
+    assert client.get(f"/api/portfolio/{private['id']}").status_code == 404
+    assert client.get(f"/api/portfolio/{public['id']}").status_code == 200
 
 
 def test_arjun_books_the_only_eligible_tutor(scenario):

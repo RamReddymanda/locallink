@@ -3,6 +3,7 @@ from decimal import Decimal
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -87,10 +88,17 @@ class CategorySuggestion(Base):
 
 class Proof(Base):
     __tablename__ = "proofs"
+    __table_args__ = (
+        CheckConstraint(
+            "(content IS NULL) <> (object_key IS NULL)",
+            name="proof_has_one_storage_location",
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id"))
     kind: Mapped[str] = mapped_column(String(20))
     filename: Mapped[str] = mapped_column(String(150))
     content_type: Mapped[str] = mapped_column(String(40))
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content: Mapped[bytes | None] = mapped_column(LargeBinary)
+    object_key: Mapped[str | None] = mapped_column(String(100))
     public_requested: Mapped[bool] = mapped_column(Boolean, default=False)

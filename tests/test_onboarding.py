@@ -1,10 +1,15 @@
 import base64
+from io import BytesIO
 
 import pytest
+from botocore.response import StreamingBody
+from botocore.stub import ANY, Stubber
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from locallink.models import Category, Service
+from locallink.config import Settings
+from locallink.models import Category, Proof, Service
+from locallink.portfolio import R2Portfolio
 
 
 def post(client, path, data):
@@ -273,8 +278,29 @@ def test_private_proof_and_owner_corrections(app):
     assert result["reviews"][0]["reason"] == "Explain the scope"
 
 
-def test_portfolio_requires_approval_and_owner_consent(app):
-    _, client = app
+PHOTO_BYTES = b"\x89PNG\r\n\x1a\nfictional fixture"
+
+
+@pytest.fixture
+def r2_store(app, monkeypatch):
+    application, _ = app
+    store = R2Portfolio(
+        Settings(
+            r2_account_id="a" * 32,
+            r2_bucket="fictional-photos",
+            r2_access_key_id="fictional-access-key",
+            r2_secret_access_key="fictional-secret-key",
+        )
+    )
+    monkeypatch.setattr(application.state, "portfolio_store", store)
+    with Stubber(store.client) as stub:
+        yield store, stub
+        stub.assert_no_pending_responses()
+
+
+@pytest.mark.parametrize("storage", ["database", "r2"])
+def test_portfolio_requires_approval_and_owner_consent(app, storage, request):
+    application, client = app
     register(client)
     payload = listing_payload(client)
     listing_id = post(client, "/professional/listings", payload).json()["id"]
@@ -282,15 +308,42 @@ def test_portfolio_requires_approval_and_owner_consent(app):
         filename="fictional.png",
         kind="photo",
         content_type="image/png",
-        content=base64.b64encode(b"\x89PNG\r\n\x1a\nfictional fixture").decode(),
+        content=base64.b64encode(PHOTO_BYTES).decode(),
         public_requested=True,
     )
+    if storage == "r2":
+        store, stub = request.getfixturevalue("r2_store")
+        stub.add_response(
+            "put_object",
+            {},
+            {
+                "Bucket": store.bucket,
+                "Key": ANY,
+                "Body": PHOTO_BYTES,
+                "ContentType": "image/png",
+            },
+        )
     assert (
         post(client, f"/professional/listings/{listing_id}/proofs", photo).status_code
         == 201
     )
     proof_id = client.get("/api/professional/listings").json()[0]["proofs"][0]["id"]
     assert client.get(f"/api/portfolio/{proof_id}").status_code == 404
+    with Session(application.state.engine) as db:
+        proof = db.get(Proof, proof_id)
+        key = proof.object_key
+        assert bool(key) == (storage == "r2")
+        assert proof.content == (None if key else PHOTO_BYTES)
+    assert (
+        post(
+            client,
+            f"/professional/listings/{listing_id}/proofs",
+            {**photo, "filename": "private.png", "public_requested": False},
+        ).status_code
+        == 201
+    )
+    private_id = client.get("/api/professional/listings").json()[0]["proofs"][-1]["id"]
+    assert client.get(f"/api/proofs/{private_id}").content == PHOTO_BYTES
     admin_login(client)
     service = post(
         client,
@@ -305,7 +358,17 @@ def test_portfolio_requires_approval_and_owner_consent(app):
         ).status_code
         == 200
     )
-    assert client.get(f"/api/portfolio/{proof_id}").status_code == 200
+    if key:
+        stub.add_response(
+            "get_object",
+            {"Body": StreamingBody(BytesIO(PHOTO_BYTES), len(PHOTO_BYTES))},
+            {"Bucket": store.bucket, "Key": key},
+        )
+    response = client.get(f"/api/portfolio/{proof_id}")
+    assert response.status_code == 200
+    assert response.content == PHOTO_BYTES
+    assert response.headers["cache-control"] == "no-store"
+    assert client.get(f"/api/portfolio/{private_id}").status_code == 404
     assert client.get("/api/listings").json()[0]["portfolio"] == [proof_id]
     assert (
         post(
@@ -316,3 +379,38 @@ def test_portfolio_requires_approval_and_owner_consent(app):
         == 200
     )
     assert client.get(f"/api/portfolio/{proof_id}").status_code == 404
+
+
+def test_r2_upload_failure_leaves_the_listing_and_proofs_intact(app, r2_store):
+    _, client = app
+    store, stub = r2_store
+    register(client)
+    listing_id = post(client, "/professional/listings", listing_payload(client)).json()[
+        "id"
+    ]
+    stub.add_client_error(
+        "put_object",
+        service_error_code="ServiceUnavailable",
+        http_status_code=503,
+        expected_params={
+            "Bucket": store.bucket,
+            "Key": ANY,
+            "Body": PHOTO_BYTES,
+            "ContentType": "image/png",
+        },
+    )
+    response = post(
+        client,
+        f"/professional/listings/{listing_id}/proofs",
+        {
+            "filename": "fictional.png",
+            "kind": "photo",
+            "content_type": "image/png",
+            "content": base64.b64encode(PHOTO_BYTES).decode(),
+            "public_requested": True,
+        },
+    )
+    assert response.status_code == 503
+    [listing] = client.get("/api/professional/listings").json()
+    assert listing["proofs"] == []
+    assert listing["status"] == "pending"

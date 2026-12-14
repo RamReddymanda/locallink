@@ -138,7 +138,9 @@ function Auth({ role, onSignedIn }) {
       aria-labelledby="account-title"
       tabIndex={-1}
     >
-      <span className="grid size-12 place-items-center rounded-xl bg-mint text-pine">
+      <span
+        className={`grid ${customer ? "size-12" : "size-11"} place-items-center rounded-xl bg-mint text-pine`}
+      >
         {register && customer ? (
           <House size={22} aria-hidden="true" />
         ) : (
@@ -277,7 +279,7 @@ function CustomerAccount({ loading, error, onSignedIn }) {
       <main
         ref={main}
         tabIndex={-1}
-        className="page-width py-6 sm:py-10 lg:py-14"
+        className="page-width py-6 focus:outline-none sm:py-10 lg:py-14"
       >
         {error && (
           <p role="alert" className="error mb-4">

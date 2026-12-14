@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   BriefcaseBusiness,
   CalendarDays,
@@ -106,7 +107,10 @@ export function ListingCard({ listing, children }) {
 }
 
 function Auth({ role, onSignedIn }) {
+  const customer = role === "customer";
+  const Heading = customer ? "h1" : "h2";
   const [register, setRegister] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event) {
@@ -129,22 +133,35 @@ function Auth({ role, onSignedIn }) {
   }
   return (
     <section
-      className="panel auth"
+      className={customer ? "customer-account-form" : "panel auth"}
       id="account"
       aria-labelledby="account-title"
       tabIndex={-1}
     >
-      <span className="grid size-11 place-items-center rounded-xl bg-mint text-pine">
-        <LogIn size={20} aria-hidden="true" />
+      <span className="grid size-12 place-items-center rounded-xl bg-mint text-pine">
+        {register && customer ? (
+          <House size={22} aria-hidden="true" />
+        ) : (
+          <LogIn size={20} aria-hidden="true" />
+        )}
       </span>
-      <h2 id="account-title">
-        {register ? "Create your account" : "Sign in to Local Link"}
-      </h2>
-      <p>
+      <Heading
+        id="account-title"
+        className={customer ? "mt-4 text-3xl sm:text-4xl" : undefined}
+      >
         {register
-          ? `Join as a ${role}. You can enroll in the other role later.`
-          : role === "customer"
-            ? "Find appointments, send requests, and manage your bookings."
+          ? "Create your account"
+          : customer
+            ? "Sign in"
+            : "Sign in to Local Link"}
+      </Heading>
+      <p>
+        {customer
+          ? register
+            ? "Create a customer account to request appointments."
+            : "Find local professionals and manage your bookings."
+          : register
+            ? `Join as a ${role}. You can enroll in the other role later.`
             : "Manage your skills, availability, and service requests."}
       </p>
       <form onSubmit={submit}>
@@ -162,32 +179,70 @@ function Auth({ role, onSignedIn }) {
           name="email"
           type="email"
           required
-          autoComplete="email"
+          autoComplete={customer && !register ? "username" : "email"}
         />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          required
-          minLength={register ? 12 : undefined}
-          maxLength={128}
-          autoComplete={register ? "new-password" : "current-password"}
-        />
-        {register && <small>Use at least 12 characters.</small>}
+        {customer ? (
+          <div className="grid gap-1.5" key={register}>
+            <label htmlFor="customer-password">Password</label>
+            <div className="relative">
+              <input
+                className="pr-20"
+                id="customer-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={register ? 12 : undefined}
+                maxLength={128}
+                autoComplete={register ? "new-password" : "current-password"}
+                aria-describedby={register ? "password-length" : undefined}
+              />
+              <button
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-1 bg-transparent px-2 text-pine hover:bg-mint"
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+            {register && (
+              <small id="password-length">Use at least 12 characters.</small>
+            )}
+          </div>
+        ) : (
+          <>
+            <Field
+              label="Password"
+              name="password"
+              type="password"
+              required
+              minLength={register ? 12 : undefined}
+              maxLength={128}
+              autoComplete={register ? "new-password" : "current-password"}
+            />
+            {register && <small>Use at least 12 characters.</small>}
+          </>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
-        <button disabled={busy}>
+        <button
+          className={customer ? "mt-1 min-h-12" : undefined}
+          disabled={busy}
+        >
           {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
         </button>
       </form>
       <button
+        type="button"
         className="text-button"
+        disabled={busy}
         onClick={() => {
           setRegister(!register);
           setError("");
+          setShowPassword(false);
         }}
       >
         {register
@@ -198,8 +253,62 @@ function Auth({ role, onSignedIn }) {
   );
 }
 
+function CustomerAccount({ loading, error, onSignedIn }) {
+  const main = useRef(null);
+  useEffect(() => {
+    const originalTitle = document.title;
+    document.title = "Sign in · Local Link";
+    main.current?.focus();
+    return () => {
+      document.title = originalTitle;
+    };
+  }, []);
+  return (
+    <div className="min-h-dvh">
+      <header className="border-b border-line bg-white">
+        <div className="page-width flex min-h-16 items-center justify-between gap-2">
+          <Brand />
+          <a className="nav-link" href="#explore">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Browse services
+          </a>
+        </div>
+      </header>
+      <main
+        ref={main}
+        tabIndex={-1}
+        className="page-width py-6 sm:py-10 lg:py-14"
+      >
+        {error && (
+          <p role="alert" className="error mb-4">
+            {error}
+          </p>
+        )}
+        <div className="customer-account">
+          {loading ? (
+            <p className="customer-account-form" role="status">
+              Loading your account…
+            </p>
+          ) : (
+            <Auth role="customer" onSignedIn={onSignedIn} />
+          )}
+          <div className="relative hidden min-h-96 bg-pine-deep md:block">
+            <img
+              className="hero-photo absolute inset-0"
+              src={heroPhoto}
+              alt=""
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export default function App({ site }) {
   const workspace = site === "workspace";
+  const [hash, setHash] = useState(() => location.hash);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState([]);
@@ -213,6 +322,7 @@ export default function App({ site }) {
   );
   const [adminView, setAdminView] = useState(true);
   const [busy, setBusy] = useState(false);
+  const customerAccount = !workspace && hash === "#account" && !session;
   const signedIn = (data) => {
     setCsrf(data.csrf);
     setSession(data.user);
@@ -224,6 +334,18 @@ export default function App({ site }) {
     setListings((await api.get("/listings")).data);
     setListingsError("");
   }
+  useEffect(() => {
+    if (workspace) return;
+    const syncHash = () => setHash(location.hash);
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [workspace]);
+  useEffect(() => {
+    if (workspace || customerAccount) return;
+    if (hash === "#explore" || (session && hash === "#appointment")) {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }, [customerAccount, hash, session, workspace]);
   useEffect(() => {
     const expired = () => setSession(null);
     window.addEventListener("session-expired", expired);
@@ -295,6 +417,20 @@ export default function App({ site }) {
     if (value) url.searchParams.set("q", value);
     else url.searchParams.delete("q");
     history.replaceState(null, "", url);
+  }
+
+  if (customerAccount) {
+    return (
+      <CustomerAccount
+        loading={loading}
+        error={error}
+        onSignedIn={(data) => {
+          signedIn(data);
+          if (data.user.roles.includes("customer"))
+            location.hash = "appointment";
+        }}
+      />
+    );
   }
 
   return (
@@ -575,10 +711,7 @@ export default function App({ site }) {
             Loading your account…
           </p>
         ) : !session ? (
-          <Auth
-            role={workspace ? "professional" : "customer"}
-            onSignedIn={signedIn}
-          />
+          workspace && <Auth role="professional" onSignedIn={signedIn} />
         ) : workspace ? (
           <div className="space-y-5">
             {canAdmin && (

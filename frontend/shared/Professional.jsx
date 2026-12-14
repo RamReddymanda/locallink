@@ -93,8 +93,10 @@ export function Professional({ catalog }) {
   return (
     <div className="workspace-grid">
       <section className="panel">
-        <p className="eyebrow">SHARE YOUR EXPERTISE</p>
-        <h2>Submit a skill listing</h2>
+        <h2>{editing ? "Edit skill listing" : "Submit a skill listing"}</h2>
+        <p className="text-sm">
+          Add the details customers need to choose your service.
+        </p>
         <form id="listing-form" onSubmit={submit}>
           <Field
             label="Listing title"
@@ -204,8 +206,13 @@ export function Professional({ catalog }) {
           </p>
         )}
       </section>
-      <section>
-        <h2>Your listings</h2>
+      <section
+        id="my-listings"
+        tabIndex={-1}
+        aria-labelledby="my-listings-title"
+        className="space-y-3"
+      >
+        <h2 id="my-listings-title">Your listings</h2>
         <p>
           Each skill is reviewed independently. Changes return a listing to
           review.

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ArrowRight, CalendarDays, Search } from "lucide-react";
 import { api } from "./api";
 import { BookingReview, RatingSummary } from "./Reviews";
 
@@ -294,6 +295,7 @@ export function CustomerBooking({
 }) {
   const { areas, error: areaError } = useAreas();
   const [error, setError] = useState("");
+  const [serviceError, setServiceError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
@@ -301,9 +303,21 @@ export function CustomerBooking({
   const [selected, setSelected] = useState(null);
   const [version, setVersion] = useState(0);
   const [initial] = useState(() => new URLSearchParams(location.search));
+  const matchHeading = useRef(null);
+  const requestHeading = useRef(null);
+  useEffect(() => {
+    if (selected) requestHeading.current?.focus();
+    else if (results) matchHeading.current?.focus();
+  }, [results, selected]);
   async function find(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    if (!values.getAll("service_ids").length) {
+      setServiceError("Choose at least one service.");
+      event.currentTarget.querySelector("[name=service_ids]")?.focus();
+      return;
+    }
+    setServiceError("");
     const data = {
       service_ids: values.getAll("service_ids").map(Number),
       area_id: Number(values.get("area_id")),
@@ -380,26 +394,60 @@ export function CustomerBooking({
   }
   return (
     <>
-      <section className="panel">
-        <h2>Find an appointment</h2>
+      <section
+        className="panel"
+        id="appointment"
+        aria-labelledby="appointment-title"
+        tabIndex={-1}
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-mint text-pine">
+            <CalendarDays size={21} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id="appointment-title">Find an appointment</h2>
+            <p className="text-sm">
+              Choose your services, locality, and appointment time.
+            </p>
+          </div>
+        </div>
         <form onSubmit={find}>
-          <label>
-            Services
-            <select
-              name="service_ids"
-              required
-              multiple
-              defaultValue={initial.getAll("service_ids")}
-            >
+          <fieldset
+            aria-describedby={
+              serviceError ? "appointment-service-error" : undefined
+            }
+          >
+            <legend>Services</legend>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-1.5">
               {catalog
                 .flatMap((category) => category.services)
                 .map((service) => (
-                  <option value={service.id} key={service.id}>
+                  <label
+                    className="rounded-lg px-2 hover:bg-mint has-checked:bg-mint"
+                    key={service.id}
+                  >
+                    <input
+                      type="checkbox"
+                      name="service_ids"
+                      value={service.id}
+                      defaultChecked={initial
+                        .getAll("service_ids")
+                        .includes(String(service.id))}
+                      onChange={() => setServiceError("")}
+                    />
                     {service.name}
-                  </option>
+                  </label>
                 ))}
-            </select>
-          </label>
+            </div>
+            {!catalog.length && (
+              <p className="text-sm">No services available.</p>
+            )}
+            {serviceError && (
+              <p id="appointment-service-error" className="error" role="alert">
+                {serviceError}
+              </p>
+            )}
+          </fieldset>
           <label>
             Warangal locality
             <select
@@ -419,7 +467,7 @@ export function CustomerBooking({
             Describe the work
             <textarea name="job_description" required maxLength={3000} />
           </label>
-          <div className="form-row">
+          <div className="form-row lg:grid-cols-3">
             <label>
               Start (IST)
               <input
@@ -450,59 +498,68 @@ export function CustomerBooking({
               />
             </label>
           </div>
-          <div className="form-row">
-            <label>
-              Budget in INR (optional)
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                name="budget"
-                defaultValue={initial.get("budget") || ""}
-              />
-            </label>
-            <label>
-              Budget unit
-              <select
-                name="budget_unit"
-                defaultValue={initial.get("budget_unit") || "total"}
-              >
-                <option value="total">Total</option>
-                <option value="hour">Per hour</option>
-              </select>
-            </label>
-            <label>
-              Budget covers
-              <select
-                name="budget_scope"
-                defaultValue={initial.get("budget_scope") || "whole_job"}
-              >
-                <option value="whole_job">Whole job</option>
-                <option value="labour">Labour only</option>
-              </select>
-            </label>
-            <label>
-              Minimum experience
-              <input
-                type="number"
-                name="experience"
-                min="0"
-                max="80"
-                defaultValue={initial.get("experience") || 0}
-              />
-            </label>
-            <label>
-              Sort by
-              <select
-                name="preference"
-                defaultValue={initial.get("preference") || "price"}
-              >
-                <option value="price">Lowest price</option>
-                <option value="experience">Most experience</option>
-              </select>
-            </label>
-          </div>
-          <button disabled={busy}>Find available professionals</button>
+          <details className="rounded-xl border border-line px-3">
+            <summary>Budget, experience, and sorting</summary>
+            <div className="form-row pb-3 lg:grid-cols-3">
+              <label>
+                Budget in INR (optional)
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  name="budget"
+                  defaultValue={initial.get("budget") || ""}
+                />
+              </label>
+              <label>
+                Budget unit
+                <select
+                  name="budget_unit"
+                  defaultValue={initial.get("budget_unit") || "total"}
+                >
+                  <option value="total">Total</option>
+                  <option value="hour">Per hour</option>
+                </select>
+              </label>
+              <label>
+                Budget covers
+                <select
+                  name="budget_scope"
+                  defaultValue={initial.get("budget_scope") || "whole_job"}
+                >
+                  <option value="whole_job">Whole job</option>
+                  <option value="labour">Labour only</option>
+                </select>
+              </label>
+              <label>
+                Minimum experience
+                <input
+                  type="number"
+                  name="experience"
+                  min="0"
+                  max="80"
+                  defaultValue={initial.get("experience") || 0}
+                />
+              </label>
+              <label>
+                Sort by
+                <select
+                  name="preference"
+                  defaultValue={initial.get("preference") || "price"}
+                >
+                  <option value="price">Lowest price</option>
+                  <option value="experience">Most experience</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          <button
+            className="sm:justify-self-start"
+            disabled={busy || !catalog.length}
+          >
+            <Search size={17} aria-hidden="true" />
+            {busy && !selected ? "Searching…" : "Find available professionals"}
+          </button>
         </form>
         {(areaError || error) && (
           <p role="alert" className="error">
@@ -516,7 +573,9 @@ export function CustomerBooking({
         )}
         {results && (
           <>
-            <h3>Priced matches</h3>
+            <h3 ref={matchHeading} tabIndex={-1}>
+              Priced matches
+            </h3>
             {!results.priced_matches.length && (
               <p>
                 No priced matches meet these criteria. Try a different time,
@@ -552,16 +611,21 @@ export function CustomerBooking({
         )}
         {selected && (
           <section className="booking-fields">
-            <h3>Review your request</h3>
+            <h3 ref={requestHeading} tabIndex={-1}>
+              Review your request
+            </h3>
             <Offer row={selected} />
             <p>
               The time is confirmed after the required approvals, subject to
               availability.
             </p>
             <button onClick={request} disabled={busy}>
-              {selected.quote_reason
-                ? "Send estimate request"
-                : "Send booking request"}
+              {busy
+                ? "Sending…"
+                : selected.quote_reason
+                  ? "Send estimate request"
+                  : "Send booking request"}
+              <ArrowRight size={16} aria-hidden="true" />
             </button>{" "}
             <button
               className="quiet"
@@ -671,8 +735,13 @@ export function ProfessionalBooking({ listings }) {
   }
   return (
     <>
-      <section className="panel">
-        <h2>Availability</h2>
+      <section
+        className="panel"
+        id="availability"
+        tabIndex={-1}
+        aria-labelledby="availability-title"
+      >
+        <h2 id="availability-title">Availability</h2>
         <form
           key={editing?.id || "new"}
           onSubmit={async (event) => {
@@ -824,8 +893,13 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
     };
   }, [role, version, offset, noteOffset, focused]);
   return (
-    <section className="panel">
-      <h2>
+    <section
+      className="panel"
+      id="bookings"
+      aria-labelledby="bookings-title"
+      tabIndex={-1}
+    >
+      <h2 id="bookings-title">
         {role === "customer" ? "Your bookings" : "Incoming requests and jobs"}
       </h2>
       {error && (
@@ -833,16 +907,18 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
           {error}
         </p>
       )}
-      {!rows.length && <p>No bookings on this page.</p>}
-      {rows.map((row) => (
-        <button
-          className="quiet"
-          key={row.id}
-          onClick={() => setFocused(row.id)}
-        >
-          #{row.id} · {row.terms.listing_title} · {label(row.status)}
-        </button>
-      ))}
+      {!rows.length && <p className="empty">No bookings on this page.</p>}
+      <div className="flex flex-wrap gap-2">
+        {rows.map((row) => (
+          <button
+            className="quiet"
+            key={row.id}
+            onClick={() => setFocused(row.id)}
+          >
+            #{row.id} · {row.terms.listing_title} · {label(row.status)}
+          </button>
+        ))}
+      </div>
       <nav aria-label="Booking pages">
         {offset > 0 && (
           <button className="quiet" onClick={() => setOffset(offset - 25)}>
@@ -983,7 +1059,7 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
       <h3>
         Booking #{row.id} · {row.terms.listing_title}
       </h3>
-      <p role="status">
+      <p className="tag" role="status" data-status={row.status}>
         {label(row.status)}
         {row.reason && ` · ${label(row.reason)}`}
       </p>

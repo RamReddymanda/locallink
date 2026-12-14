@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
 
 export default defineConfig(({ mode }) => {
@@ -7,7 +8,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: resolve("frontend", site),
     base: `/${site}/`,
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
     build: { outDir: resolve("locallink/static", site), emptyOutDir: true },
     server: {
       host: "127.0.0.1",

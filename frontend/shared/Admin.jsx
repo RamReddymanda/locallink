@@ -101,6 +101,7 @@ function ReviewForm({ listing, catalog, refresh, reloadCatalog }) {
 
 export function Admin({ catalog, reloadCatalog }) {
   const [listings, setListings] = useState([]);
+  const [showAll, setShowAll] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,13 +129,15 @@ export function Admin({ catalog, reloadCatalog }) {
       setBusy(false);
     }
   }
+  const pendingListings = listings.filter(
+    (listing) => listing.status === "pending",
+  );
+  const displayedListings = showAll ? listings : pendingListings;
   return (
     <>
       <div className="section-heading">
         <h2>Listing review</h2>
-        <span>
-          {listings.filter((l) => l.status === "pending").length} pending
-        </span>
+        <span>{pendingListings.length} pending</span>
       </div>
       {error && (
         <p role="alert" className="error">
@@ -146,7 +149,22 @@ export function Admin({ catalog, reloadCatalog }) {
           {!listings.length && (
             <p className="empty">No listings to review yet.</p>
           )}
-          {listings.map((l) => (
+          {listings.length > 0 && (
+            <button
+              className="quiet mb-3"
+              type="button"
+              aria-pressed={showAll}
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? "Show pending only" : "Show all listings"}
+            </button>
+          )}
+          {!showAll && listings.length > 0 && !pendingListings.length && (
+            <p className="empty" role="status">
+              No listings awaiting review.
+            </p>
+          )}
+          {displayedListings.map((l) => (
             <ListingCard key={l.id + l.status + l.reviews.length} listing={l}>
               <ReviewForm
                 listing={l}

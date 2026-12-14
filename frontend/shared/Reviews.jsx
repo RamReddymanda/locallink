@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Star, X } from "lucide-react";
 import { api } from "./api";
 
 export function RatingSummary({ summary }) {
   if (!summary?.count) return <span>No reviews yet</span>;
   return (
-    <span>
+    <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+      <Star
+        size={16}
+        className="fill-amber-300 text-amber-700"
+        aria-hidden="true"
+      />
       {summary.average.toFixed(1)}/5 · {summary.count}{" "}
       {summary.count === 1 ? "review" : "reviews"}
     </span>
@@ -36,7 +42,9 @@ export function WorkerProfile({ listingId, onClose }) {
       <div className="card-top">
         <h2 id="worker-name">{profile?.name || "Worker profile"}</h2>
         <form method="dialog">
-          <button className="quiet">Close</button>
+          <button className="quiet" aria-label="Close worker profile">
+            <X size={18} aria-hidden="true" /> Close
+          </button>
         </form>
       </div>
       {error && (

@@ -11,6 +11,19 @@ from locallink.models import User
 from locallink.security import hash_password
 
 
+class PortalClient(TestClient):
+    """Send API calls through the customer or workspace URL used by the UI."""
+
+    site = "customer"
+
+    def request(self, method, url, **kwargs):
+        if url.startswith("/api/") and not url.startswith(
+            ("/api/customer/", "/api/workspace/")
+        ):
+            url = f"/api/{self.site}/{url.removeprefix('/api/')}"
+        return super().request(method, url, **kwargs)
+
+
 @pytest.fixture
 def app(tmp_path):
     url = "sqlite:///" + str(tmp_path / "test.db")
@@ -30,7 +43,7 @@ def app(tmp_path):
         db.commit()
     app = create_app(Settings(database_url=url, secure_cookies=False))
     # Supply SQLite only in isolated tests. Production uses the PostgreSQL engine.
-    with TestClient(app) as client:
+    with PortalClient(app) as client:
         app.state.engine.dispose()
         app.state.engine = engine
         yield app, client

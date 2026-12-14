@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from locallink.models import LoginSession, User
 
+SITE_ROLES = {"customer": {"customer"}, "workspace": {"professional", "admin"}}
+
 
 def database(request: Request):
     with Session(request.app.state.engine) as db:
@@ -30,8 +32,25 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def current_site(request: Request) -> str:
+    site = request.url.path.split("/")[2]
+    if site not in SITE_ROLES:
+        raise HTTPException(401, "Sign in from the Customer site or Workspace")
+    return site
+
+
+def session_token_hash(site: str, token: str) -> str:
+    return token_hash(f"{site}:{token}")
+
+
+def site_roles(site: str, user: User) -> list[str]:
+    return [role for role in user.roles if role in SITE_ROLES[site]]
+
+
 def current_user(request: Request, db: Session = Depends(database)) -> User:
-    session = db.get(LoginSession, token_hash(request.cookies.get("session", "")))
+    site = current_site(request)
+    token = request.cookies.get(f"{site}_session", "")
+    session = db.get(LoginSession, session_token_hash(site, token)) if token else None
     if not session or session.expires < time.time():
         raise HTTPException(401, "Please sign in")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -44,8 +63,8 @@ def current_user(request: Request, db: Session = Depends(database)) -> User:
 
 
 def require_role(role: str):
-    def check(user: User = Depends(current_user)) -> User:
-        if role not in user.roles:
+    def check(request: Request, user: User = Depends(current_user)) -> User:
+        if role not in site_roles(current_site(request), user):
             raise HTTPException(403, "This action requires the " + role + " role")
         return user
 

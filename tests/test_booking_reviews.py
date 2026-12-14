@@ -61,7 +61,7 @@ def test_only_completed_work_can_be_reviewed(scenario, monkeypatch, status):
         else:
             action = "accept" if status == "confirmed" else "decline"
             ok(client.post(f"{path}/{action}", json=key()))
-        login(client, customer)
+        login(client, customer, site="customer")
     if status == "cancelled":
         ok(client.post(path + "/cancel", json=key()))
     if status in {"confirmed", "expired"}:
@@ -97,7 +97,7 @@ def test_review_does_not_depend_on_approval_of_the_final_amount(
         monkeypatch,
         changed_amount=quote_decision != "unchanged",
     )
-    login(client, customer)
+    login(client, customer, site="customer")
     if quote_decision in {"approve", "reject"}:
         revision = completed["proposed_revision"]
         ok(client.post(f"{path}/quotes/{revision}/{quote_decision}", json=key()))
@@ -119,11 +119,13 @@ def test_only_the_booked_customer_can_create_or_edit_the_review(scenario, monkey
     finish_booking(client, provider, booking, monkeypatch)
     path = booking_path(booking) + "/review"
     owner_review = {"rating": 1, "comment": "The lesson started late."}
+    assert post(client, "/auth/enroll", {"role": "customer"}).status_code == 403
+    login(client, provider, site="customer")
     ok(post(client, "/auth/enroll", {"role": "customer"}))
     for method in (client.post, client.put):
         assert method(path, json=FEEDBACK).status_code == 404
 
-    login(client, customer)
+    login(client, customer, site="customer")
     assert client.put(path, json=owner_review).status_code == 404
     assert (
         client.post(
@@ -140,7 +142,7 @@ def test_only_the_booked_customer_can_create_or_edit_the_review(scenario, monkey
 
     login(client, provider)
     for method in (client.post, client.put):
-        assert method(path, json=FEEDBACK).status_code == 404
+        assert method(path, json=FEEDBACK).status_code == 403
     register(client, "review-other-customer@example.test", "customer")
     for method in (client.post, client.put):
         assert method(path, json=FEEDBACK).status_code == 404
@@ -151,7 +153,7 @@ def test_only_the_booked_customer_can_create_or_edit_the_review(scenario, monkey
     for method in (client.post, client.put):
         assert method(path, json=FEEDBACK).status_code == 401
 
-    login(client, customer)
+    login(client, customer, site="customer")
     missing_path = "/api/bookings/999999/review"
     for method in (client.post, client.put):
         assert method(missing_path, json=FEEDBACK).status_code == 404
@@ -203,7 +205,7 @@ def test_comment_edit_replaces_previous_text_and_preserves_rating(
     _, client, provider, customer, listing_id, _, _, _, criteria, _ = scenario
     booking, _ = submit_request(client, criteria, "hourly")
     finish_booking(client, provider, booking, monkeypatch)
-    login(client, customer)
+    login(client, customer, site="customer")
     path = booking_path(booking) + "/review"
     assert client.post(path, json={"rating": 5}).status_code == 422
     created = ok(client.post(path, json={"rating": 5, "comment": "A"}), 201)
@@ -257,13 +259,13 @@ def test_two_rated_skills_keep_separate_reviews_and_search_averages(
     )
     admin_login(client)
     ok(post(client, f"/admin/listings/{coaching}/review", {"decision": "approved"}))
-    login(client, customer)
+    login(client, customer, site="customer")
     second, _ = submit_request(client, {**criteria, **next_day}, "hourly")
 
     reviews = {}
     for booking, listing_id, rating in ((first, tutoring, 1), (second, coaching, 5)):
         finish_booking(client, provider, booking, monkeypatch)
-        login(client, customer)
+        login(client, customer, site="customer")
         reviews[listing_id] = [
             ok(
                 client.post(
@@ -285,7 +287,7 @@ def test_two_rated_skills_keep_separate_reviews_and_search_averages(
     }
     listings = ok(client.get("/api/listings"))
     assert {row["id"]: row["rating_summary"] for row in listings} == expected
-    login(client, customer)
+    login(client, customer, site="customer")
     matches = ok(post(client, "/matches", {**criteria, **later}))
     offers = matches["priced_matches"] + matches["quote_required"]
     assert {row["listing_id"] for row in offers} == expected.keys()
@@ -306,7 +308,7 @@ def test_two_rated_skills_keep_separate_reviews_and_search_averages(
     }
     assert {row["id"] for row in ok(client.get("/api/listings"))} == {tutoring}
 
-    login(client, customer)
+    login(client, customer, site="customer")
     updated = ok(
         client.put(
             booking_path(second) + "/review",

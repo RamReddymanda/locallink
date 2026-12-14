@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, false, select
 from sqlalchemy.orm import Session
 
 from locallink.booking_catalog import catalog_lock, professional_lock
@@ -41,13 +41,28 @@ from locallink.bookings import (
 )
 from locallink.matching import Criteria, Interval, now, search, utc
 from locallink.models import Listing, User
-from locallink.security import current_user, database, require_role
+from locallink.security import (
+    current_site,
+    current_user,
+    database,
+    require_role,
+    site_roles,
+)
 
-router = APIRouter(prefix="/api")
+router = APIRouter()
 professional = require_role("professional")
 customer = require_role("customer")
 admin = require_role("admin")
 IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def portal_bookings(request: Request, user: User):
+    roles = site_roles(current_site(request), user)
+    if "customer" in roles:
+        return Booking.customer_id == user.id
+    if "professional" in roles:
+        return Booking.professional_id == user.id
+    return false()
 
 
 class AreaInput(BaseModel):
@@ -241,13 +256,14 @@ def submit_booking(
 
 @router.get("/bookings")
 def bookings(
+    request: Request,
     role: Literal["customer", "professional"],
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ):
-    if role not in user.roles:
+    if role not in site_roles(current_site(request), user):
         raise HTTPException(403, "Enroll in the requested role")
     owned = (
         Booking.customer_id if role == "customer" else Booking.professional_id
@@ -265,10 +281,15 @@ def bookings(
 
 @router.get("/bookings/{booking_id}")
 def details(
-    booking_id: int, user: User = Depends(current_user), db: Session = Depends(database)
+    booking_id: int,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(database),
 ):
-    row = db.get(Booking, booking_id)
-    if not row or user.id not in {row.customer_id, row.professional_id}:
+    row = db.scalar(
+        select(Booking).where(Booking.id == booking_id, portal_bookings(request, user))
+    )
+    if not row:
         raise HTTPException(404, "Booking not found")
     expire_bookings(db, Booking.id == booking_id)
     detail = booking_data(db, row, user.id, history=True)
@@ -302,9 +323,16 @@ def decline(
 def cancel(
     booking_id: int,
     data: Reason,
+    request: Request,
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ):
+    if not db.scalar(
+        select(Booking.id).where(
+            Booking.id == booking_id, portal_bookings(request, user)
+        )
+    ):
+        raise HTTPException(404, "Booking not found")
     return act(db, user.id, booking_id, "cancel", data)
 
 
@@ -372,6 +400,7 @@ def update_review(
 
 @router.get("/notifications")
 def notifications(
+    request: Request,
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
     user: User = Depends(current_user),
@@ -379,8 +408,9 @@ def notifications(
 ):
     rows = db.execute(
         select(Notification, BookingEvent)
-        .join(BookingEvent)
-        .where(Notification.recipient_id == user.id)
+        .join(BookingEvent, BookingEvent.id == Notification.event_id)
+        .join(Booking, Booking.id == BookingEvent.booking_id)
+        .where(Notification.recipient_id == user.id, portal_bookings(request, user))
         .order_by(Notification.id.desc())
         .offset(offset)
         .limit(limit)
@@ -401,13 +431,20 @@ def notifications(
 @router.post("/notifications/{notification_id}/read")
 def mark_read(
     notification_id: int,
+    request: Request,
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ):
     note = db.scalar(
         select(Notification)
-        .where(Notification.id == notification_id, Notification.recipient_id == user.id)
-        .with_for_update()
+        .join(BookingEvent, BookingEvent.id == Notification.event_id)
+        .join(Booking, Booking.id == BookingEvent.booking_id)
+        .where(
+            Notification.id == notification_id,
+            Notification.recipient_id == user.id,
+            portal_bookings(request, user),
+        )
+        .with_for_update(of=Notification)
     )
     if not note:
         raise HTTPException(404, "Notification not found")

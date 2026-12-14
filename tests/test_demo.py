@@ -80,6 +80,7 @@ def test_public_demo_can_be_reseeded_and_booked(app, monkeypatch):
         listing_id = listings[0].id
 
     def sign_in(role):
+        client.site = "customer" if role == "customer" else "workspace"
         login = client.post(
             "/api/auth/login",
             json={"email": f"{role}@locallink.example", "password": passwords[role]},

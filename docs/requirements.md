@@ -162,6 +162,7 @@ Keep these requirements and scenarios in `docs/requirements.md`. Link to the rel
 
 - Customers use a dedicated React and Vite site. Professionals and admins share a second React and Vite site with role-based screens. Both use the FastAPI API.
 - A person can enroll as both Customer and Professional under one identity and use both sites concurrently. Admin access is provisioned through a trusted operator.
+- Each site requires its own sign-in. An authenticated session grants only that site's roles. Signing out of one site leaves the other site's session active.
 - Professionals can propose custom service names while submitting a listing. Before approval, the admin must link each name to an existing catalog service or add a reusable service to the catalog.
 - The starting catalog includes Technical, Education and Labour. Starter service assignments are configurable data. The initial implementation assigns electrical repairs to Technical and plumbing to Labour.
 - Forms use React state and search filters use URL parameters. Redux can be reconsidered if a complex client-owned workflow is shared across multiple routes.

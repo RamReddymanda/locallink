@@ -14,7 +14,8 @@ def key():
     return {"action_key": uuid4().hex}
 
 
-def login(client, email):
+def login(client, email, *, site="workspace"):
+    client.site = site
     response = post(
         client, "/auth/login", {"email": email, "password": "fictional-test-password"}
     )
@@ -176,7 +177,7 @@ def test_arjun_books_the_only_eligible_tutor(scenario):
         )
         admin_login(client)
         ok(post(client, f"/admin/listings/{lid}/review", {"decision": "approved"}))
-    login(client, arjun)
+    login(client, arjun, site="customer")
     matches = ok(post(client, "/matches", search))
     assert [
         (row["listing_title"], row["amount"], row["total"])
@@ -188,7 +189,7 @@ def test_arjun_books_the_only_eligible_tutor(scenario):
     bid = booking["id"]
     login(client, abhi)
     assert ok(post(client, f"/bookings/{bid}/accept", key()))["status"] == "confirmed"
-    login(client, arjun)
+    login(client, arjun, site="customer")
     confirmed = ok(client.get(f"/api/bookings/{bid}"))
     assert confirmed["status"] == "confirmed"
     assert datetime.fromisoformat(confirmed["starts_at"]) == starts
@@ -207,7 +208,7 @@ def test_professional_can_decline_an_unconfirmed_request(scenario, status):
     result = ok(post(client, f"{path}/decline", key()))
     assert result["status"] == "declined"
     assert result["proposed_revision"] is None
-    login(client, customer)
+    login(client, customer, site="customer")
     assert ok(client.get(f"/api{path}"))["status"] == "declined"
     notes = ok(client.get("/api/notifications"))
     assert [(n["booking_id"], n["kind"]) for n in notes].count(
@@ -248,7 +249,7 @@ def test_old_search_offer_cannot_create_a_booking(scenario, change):
                     json=dict(opening, active=False),
                 )
             )
-    login(client, customer)
+    login(client, customer, site="customer")
     response = post(
         client,
         "/bookings",
@@ -287,7 +288,7 @@ def test_changed_price_requires_current_authorized_quote_approval(scenario):
     register(client, "unrelated@example.test", "customer")
     assert client.get(f"/api{path}").status_code == 404
     assert post(client, f"{path}/quotes/{current}/approve", key()).status_code == 404
-    login(client, customer)
+    login(client, customer, site="customer")
     assert (
         post(client, f"{path}/quotes/{current - 1}/approve", key()).status_code == 409
     )
@@ -319,7 +320,7 @@ def test_expiry_uses_the_earlier_deadline(scenario, monkeypatch, duration_until_
     monkeypatch.setattr("locallink.bookings.now", lambda: cutoff - timedelta(seconds=1))
     result = ok(post(client, f"{path}/quotes", quote("600")))
     assert datetime.fromisoformat(result["expires_at"]) == cutoff
-    login(client, customer)
+    login(client, customer, site="customer")
     monkeypatch.setattr("locallink.bookings.now", lambda: cutoff)
     assert ok(client.get(f"/api{path}"))["status"] == "expired"
     assert post(client, f"{path}/quotes/1/approve", key()).status_code == 409
@@ -333,7 +334,7 @@ def test_cancelling_a_confirmed_booking_releases_its_opening(scenario, cancelled
     login(client, provider)
     ok(post(client, f"/bookings/{bid}/accept", key()))
     if cancelled_by == "customer":
-        login(client, customer)
+        login(client, customer, site="customer")
     actor = ok(client.get("/api/auth/me"))["user"]["id"]
     assert ok(post(client, f"/bookings/{bid}/cancel", key()))["status"] == "cancelled"
     with Session(app.state.engine) as db:
@@ -344,11 +345,14 @@ def test_cancelling_a_confirmed_booking_releases_its_opening(scenario, cancelled
             )
         )
         assert event.actor_id == actor
-    login(client, provider if cancelled_by == "customer" else customer)
+    if cancelled_by == "customer":
+        login(client, provider)
+    else:
+        login(client, customer, site="customer")
     assert (bid, "cancelled") in {
         (n["booking_id"], n["kind"]) for n in ok(client.get("/api/notifications"))
     }
-    login(client, customer)
+    login(client, customer, site="customer")
     replacement, _ = submit_request(client, criteria, "fixed")
     assert replacement["id"] != bid
 
@@ -385,7 +389,7 @@ def test_manual_hourly_budget_retry_and_competing_request(scenario):
     assert ok(client.get(f"/api/bookings/{competitor['id']}"))["reason"] == "slot_taken"
     with Session(app.state.engine) as db:
         assert len(list(db.scalars(select(BookingReservation)))) == 1
-    login(client, customer)
+    login(client, customer, site="customer")
     assert ok(post(client, "/bookings", payload))["status"] == "confirmed"
 
 
@@ -400,7 +404,7 @@ def test_custom_quote_revision_budget_and_expiry(scenario):
     assert first["expires_at"] == booking["expires_at"]
     second = ok(post(client, f"/bookings/{bid}/quotes", quote("650")))
     assert second["proposed_revision"] == 2
-    login(client, customer)
+    login(client, customer, site="customer")
     assert post(client, f"/bookings/{bid}/quotes/1/approve", key()).status_code == 409
     assert post(client, f"/bookings/{bid}/quotes/2/approve", key()).status_code == 422
     approve = dict(key(), acknowledge_budget_change=True)
@@ -452,7 +456,7 @@ def test_pause_reapproval_expiry_and_saved_price(scenario):
     assert ok(client.get(f"/api/bookings/{bid}"))["status"] == "confirmed"
     ok(post(client, f"/bookings/{bid}/cancel", key()))
     ok(client.patch(path, json=opening_data))
-    login(client, customer)
+    login(client, customer, site="customer")
     expired, _ = submit_request(client, criteria, "quote_required")
     exp_id = expired["id"]
     login(client, provider)
@@ -460,7 +464,7 @@ def test_pause_reapproval_expiry_and_saved_price(scenario):
     with Session(app.state.engine) as db:
         db.get(Booking, exp_id).expires_at = now()
         db.commit()
-    login(client, customer)
+    login(client, customer, site="customer")
     assert ok(client.get(f"/api/bookings/{exp_id}"))["status"] == "expired"
     assert (
         post(client, f"/bookings/{exp_id}/quotes/1/approve", key()).status_code == 409
@@ -508,7 +512,7 @@ def test_completion_supersedes_adjustment_and_retains_reservation(
     assert completed["status"] == "completed"
     assert completed["final_status"] == "awaiting_approval"
     assert completed["quotes"][1]["status"] == "superseded"
-    login(client, customer)
+    login(client, customer, site="customer")
     assert (
         post(
             client,
@@ -560,7 +564,7 @@ def test_completed_booking_reviews_can_be_edited_and_stay_with_the_skill(
     ok(post(client, f"/bookings/{first['id']}/accept", key()))
     admin_login(client)
     ok(post(client, f"/admin/listings/{other}/review", {"decision": "approved"}))
-    login(client, customer)
+    login(client, customer, site="customer")
     second, _ = submit_request(client, {**criteria, **second_times}, "hourly")
     login(client, provider)
     ok(post(client, f"/bookings/{second['id']}/accept", key()))
@@ -586,7 +590,7 @@ def test_completed_booking_reviews_can_be_edited_and_stay_with_the_skill(
     assert post(client, path, feedback).status_code == 403
     register(client, "other-review-customer@example.test", "customer")
     assert post(client, path, feedback).status_code == 404
-    login(client, customer)
+    login(client, customer, site="customer")
     assert client.put("/api" + path, json=feedback).status_code == 404
     for invalid in [
         {**feedback, "rating": 0},

@@ -14,6 +14,7 @@ def post(client, path, data):
 
 
 def register(client, email="pro@example.test", role="professional"):
+    client.site = "customer" if role == "customer" else "workspace"
     response = post(
         client,
         "/auth/register",
@@ -30,6 +31,7 @@ def register(client, email="pro@example.test", role="professional"):
 
 
 def admin_login(client):
+    client.site = "workspace"
     response = post(
         client,
         "/auth/login",
@@ -80,20 +82,37 @@ def test_dual_enrollment_csrf_and_authorization(app, first_role, second_role):
     assert client.get("/api/admin/listings").status_code == 403
     professional_access = 200 if first_role == "professional" else 403
     assert client.get("/api/professional/listings").status_code == professional_access
+
+    assert post(client, "/auth/enroll", {"role": second_role}).status_code == 403
+    first_site = client.site
+    client.site = "customer" if second_role == "customer" else "workspace"
+    assert client.get("/api/auth/me").status_code == 401
+    second_session = post(
+        client,
+        "/auth/login",
+        {"email": user["email"], "password": "fictional-test-password"},
+    )
+    assert second_session.status_code == 200
+    assert second_session.json()["user"] == {**user, "roles": []}
+    client.headers["X-CSRF-Token"] = second_session.json()["csrf"]
     enrolled = post(client, "/auth/enroll", {"role": second_role})
     assert enrolled.status_code == 200
-    assert enrolled.json() == {**user, "roles": [first_role, second_role]}
+    assert enrolled.json() == {**user, "roles": [second_role]}
     repeated = post(client, "/auth/enroll", {"role": second_role})
     assert repeated.status_code == 200
     assert repeated.json() == enrolled.json()
     assert client.get("/api/auth/me").json()["user"] == enrolled.json()
-    assert client.get("/api/professional/listings").status_code == 200
+    assert client.get("/api/professional/listings").status_code == (
+        200 if second_role == "professional" else 403
+    )
     assert client.get("/api/admin/listings").status_code == 403
     client.headers["X-CSRF-Token"] = "wrong"
     assert post(client, "/auth/logout", {}).status_code == 403
     client.headers["X-CSRF-Token"] = client.get("/api/auth/me").json()["csrf"]
     assert post(client, "/auth/logout", {}).status_code == 200
     assert client.get("/api/auth/me").status_code == 401
+    client.site = first_site
+    assert client.get("/api/auth/me").json()["user"] == user
 
 
 def test_independent_review_custom_services_and_privacy(app):

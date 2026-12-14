@@ -34,7 +34,7 @@ Create `.env` on first setup and keep any existing local settings on subsequent 
 
 Install Node.js 22.12+ or 24 before the frontend commands. The seed command can be repeated. It adds Technical, Education and Labour and starter services, with electrical repairs under Technical and plumbing under Labour. These assignments can be extended through the admin catalog.
 
-Register a customer or professional through either site. Sign in with the same account in the other site and enroll in its role. Both sites share a server session. Sign-out ends that session for both sites. Another already open tab learns of sign-out on its next API request or refresh.
+Register through the site for your role. You can use the same account credentials in the other site and choose to enroll in its role. Each site requires its own sign-in and sign-out. One browser can hold both sessions at once, with the same account or different accounts. Existing shared sessions require a fresh sign-in after the update.
 
 Provision an admin through the trusted local terminal. The password is requested interactively and stored as a salted scrypt hash.
 
@@ -44,7 +44,7 @@ Provision an admin through the trusted local terminal. The password is requested
 
 Public registration accepts Customer and Professional only. Admins can add catalog entries, resolve custom service names and review each listing. Professionals can correct and resubmit listings and attach PDF, PNG or JPEG proofs up to 2 MB. Certificates remain restricted to the owner and admins. A portfolio photo becomes public only when its owner requests display and the listing is approved. Edits or new proofs return a listing to pending review. File downloads use server authorization.
 
-For frontend hot reload, run the API and the two commands below in separate terminals. Their API proxy targets port 8000. Use the same hostname for all three servers so the session cookie can be shared.
+For frontend hot reload, run the API and the two commands below in separate terminals. Their API proxy targets port 8000.
 
 ```powershell
 npm.cmd run dev:customer
@@ -72,9 +72,9 @@ The [Render Blueprint](render.yaml) provisions a free HTTPS web service and a se
 
 1. In the [Render Dashboard](https://dashboard.render.com/), select **New → Blueprint**, connect the repository, and select the branch containing the Dockerfile and Blueprint.
 2. Render generates values for missing `DEMO_CUSTOMER_PASSWORD`, `DEMO_PROFESSIONAL_PASSWORD` and `DEMO_ADMIN_PASSWORD` settings. Find the generated values in the web service's **Environment** tab and share demo access privately with authorized reviewers. If you set values yourself before the first deploy, use three distinct passwords of 12–128 characters. Redeploys preserve existing account passwords.
-3. Open `/health/ready`, `/customer/` and `/workspace/` on the HTTPS URL Render provides. Both sites use the same service and session cookie.
+3. Open `/health/ready`, `/customer/` and `/workspace/` on the HTTPS URL Render provides. Each site signs in independently.
 
-The container builds both sites, migrates the database, and seeds fictional fixtures on startup. Use a dedicated demo database and fictional input throughout the walkthrough. The three role logins are `customer@locallink.example`, `professional@locallink.example`, and `admin@locallink.example`. Use separate browser profiles when switching roles. The customer can search for **Tutoring** in **Demo North (fictional)**. The seeded tutor charges ₹480/hour and has 9 a.m.–5 p.m. IST openings for the next two weeks. A restart adds upcoming openings. The admin can review the separate pending **Computer help (fictional)** listing.
+The container builds both sites, migrates the database, and seeds fictional fixtures on startup. Use a dedicated demo database and fictional input throughout the walkthrough. The three role logins are `customer@locallink.example`, `professional@locallink.example`, and `admin@locallink.example`. Use one browser for the Customer site and either workspace role. To keep the professional and admin workspace open at the same time, use separate browser profiles for those two logins. The customer can search for **Tutoring** in **Demo North (fictional)**. The seeded tutor charges ₹480/hour and has 9 a.m.–5 p.m. IST openings for the next two weeks. A restart adds upcoming openings. The admin can review the separate pending **Computer help (fictional)** listing.
 
 For a mobile demo, request an upcoming slot as the customer, accept it as the professional, and check the confirmed status in customer history. Once the appointment has started, mark it complete as the professional and post or edit the review as the customer.
 

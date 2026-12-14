@@ -60,15 +60,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.offer_signing_key = (
         settings.offer_signing_key or secrets.token_hex(32)
     )
-    application.include_router(router)
-    application.include_router(booking_router)
+    for prefix in ("/api", "/api/customer", "/api/workspace"):
+        application.include_router(
+            router, prefix=prefix, include_in_schema=prefix != "/api"
+        )
+        application.include_router(
+            booking_router, prefix=prefix, include_in_schema=prefix != "/api"
+        )
 
     @application.middleware("http")
     async def protect_auth_origin(request, call_next):
         from fastapi.responses import JSONResponse
 
         if (
-            request.url.path in {"/api/auth/login", "/api/auth/register"}
+            request.url.path.endswith(("/auth/login", "/auth/register"))
             and request.method == "POST"
         ):
             if request.headers.get("X-Requested-With") != "LocalLink":

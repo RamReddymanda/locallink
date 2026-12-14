@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
-import { api, setCsrf } from "./api";
+import { api, apiBase, setCsrf } from "./api";
 import { Professional } from "./Professional";
 import { Admin } from "./Admin";
 import { CustomerBooking, LocalityAdmin } from "./Booking";
@@ -95,7 +95,7 @@ export function ListingCard({ listing, children }) {
       ))}
       {listing.proofs?.map((p) => (
         <p key={p.id}>
-          <a href={`/api/proofs/${p.id}`}>
+          <a href={`${apiBase}/proofs/${p.id}`}>
             Download {p.kind} · {p.filename}
           </a>
         </p>

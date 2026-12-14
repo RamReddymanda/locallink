@@ -32,15 +32,18 @@ from locallink.models import (
     User,
 )
 from locallink.security import (
+    SITE_ROLES,
+    current_site,
     current_user,
     database,
     hash_password,
     password_matches,
     require_role,
-    token_hash,
+    session_token_hash,
+    site_roles,
 )
 
-router = APIRouter(prefix="/api")
+router = APIRouter()
 professional = require_role("professional")
 admin = require_role("admin")
 
@@ -118,19 +121,30 @@ class Decision(Input):
     resolutions: dict[str, int] = Field(default_factory=dict)
 
 
-def user_data(user):
-    return {"id": user.id, "name": user.name, "email": user.email, "roles": user.roles}
+def user_data(user, site):
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "roles": site_roles(site, user),
+    }
 
 
-def sign_in(user, request, response, db):
-    previous = db.get(LoginSession, token_hash(request.cookies.get("session", "")))
+def sign_in(user, site, request, response, db):
+    cookie_name = f"{site}_session"
+    previous_token = request.cookies.get(cookie_name)
+    previous = (
+        db.get(LoginSession, session_token_hash(site, previous_token))
+        if previous_token
+        else None
+    )
     if previous:
         db.delete(previous)
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
     db.add(
         LoginSession(
-            token_hash=token_hash(token),
+            token_hash=session_token_hash(site, token),
             user_id=user.id,
             csrf=csrf,
             expires=int(time.time()) + 43200,
@@ -138,15 +152,15 @@ def sign_in(user, request, response, db):
     )
     db.commit()
     response.set_cookie(
-        "session",
+        cookie_name,
         token,
         httponly=True,
         secure=request.app.state.settings.secure_cookies,
         samesite="lax",
         max_age=43200,
-        path="/",
+        path=f"/api/{site}",
     )
-    return {"user": user_data(user), "csrf": csrf}
+    return {"user": user_data(user, site), "csrf": csrf}
 
 
 @router.post("/auth/register", status_code=201)
@@ -156,6 +170,9 @@ def register(
     response: Response,
     db: Session = Depends(database),
 ):
+    site = current_site(request)
+    if data.role not in SITE_ROLES[site]:
+        raise HTTPException(403, "Register from the site for this role")
     user = User(
         email=data.email,
         name=data.name,
@@ -170,7 +187,7 @@ def register(
         raise HTTPException(
             409, "An account already exists. Sign in to enroll in another role."
         ) from None
-    return sign_in(user, request, response, db)
+    return sign_in(user, site, request, response, db)
 
 
 @router.post("/auth/login")
@@ -180,18 +197,22 @@ def login(
     response: Response,
     db: Session = Depends(database),
 ):
+    site = current_site(request)
     user = db.scalar(select(User).where(User.email == data.email))
     # Run password derivation even when the account is absent.
     stored = user.password_hash if user else "0" * 32 + ":" + "0" * 128
     matches = password_matches(data.password, stored)
     if not user or not matches:
         raise HTTPException(401, "Email or password is incorrect")
-    return sign_in(user, request, response, db)
+    return sign_in(user, site, request, response, db)
 
 
 @router.get("/auth/me")
 def me(request: Request, user: User = Depends(current_user)):
-    return {"user": user_data(user), "csrf": request.state.login_session.csrf}
+    return {
+        "user": user_data(user, current_site(request)),
+        "csrf": request.state.login_session.csrf,
+    }
 
 
 @router.post("/auth/logout")
@@ -203,16 +224,26 @@ def logout(
 ):
     db.delete(request.state.login_session)
     db.commit()
-    response.delete_cookie("session", path="/")
+    site = current_site(request)
+    response.delete_cookie(
+        f"{site}_session",
+        path=f"/api/{site}",
+        httponly=True,
+        secure=request.app.state.settings.secure_cookies,
+    )
     return {"ok": True}
 
 
 @router.post("/auth/enroll")
 def enroll(
     data: Enrollment,
+    request: Request,
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ):
+    site = current_site(request)
+    if data.role not in SITE_ROLES[site]:
+        raise HTTPException(403, "Sign in on the site for this role to enroll")
     user = db.scalar(
         select(User)
         .where(User.id == user.id)
@@ -222,7 +253,7 @@ def enroll(
     if data.role not in user.roles:
         user.roles = [*user.roles, data.role]
         db.commit()
-    return user_data(user)
+    return user_data(user, site)
 
 
 @router.get("/catalog")
@@ -526,12 +557,19 @@ def upload_proof(
 
 @router.get("/proofs/{proof_id}")
 def download_proof(
-    proof_id: int, user: User = Depends(current_user), db: Session = Depends(database)
+    proof_id: int,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(database),
 ):
+    roles = site_roles(current_site(request), user)
     proof = db.get(Proof, proof_id)
     if not proof or (
-        db.get(Listing, proof.listing_id).owner_id != user.id
-        and "admin" not in user.roles
+        "admin" not in roles
+        and (
+            "professional" not in roles
+            or db.get(Listing, proof.listing_id).owner_id != user.id
+        )
     ):
         raise HTTPException(404, "Proof not found")
     return Response(

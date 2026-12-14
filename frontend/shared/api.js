@@ -1,13 +1,14 @@
 import axios from "axios";
 
 let csrf = "";
-export const api = axios.create({ baseURL: "/api", timeout: 15000 });
+export const apiBase = "/api" + import.meta.env.BASE_URL.replace(/\/$/, "");
+export const api = axios.create({ baseURL: apiBase, timeout: 15000 });
 export const setCsrf = (value) => {
   csrf = value;
 };
 api.interceptors.request.use((config) => {
   if (
-    config.baseURL !== "/api" ||
+    config.baseURL !== apiBase ||
     !config.url.startsWith("/") ||
     config.url.startsWith("//")
   ) {

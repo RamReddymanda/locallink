@@ -17,6 +17,38 @@ from locallink.security import token_hash
 
 logger = logging.getLogger(__name__)
 
+BREVO_ERROR_CODES = {
+    "account_under_validation",
+    "invalid_parameter",
+    "missing_parameter",
+    "not_enough_credits",
+    "permission_denied",
+    "unauthorized",
+}
+
+
+def brevo_rejection_reason(response):
+    # Keep provider messages, which can include addresses or request details, out of logs.
+    try:
+        error = json.loads(response.read(4096))
+    except (ValueError, OSError, TransportError):
+        return "unrecognized_response"
+    if not isinstance(error, dict):
+        return "unrecognized_response"
+    code = error.get("code")
+    message = error.get("message")
+    if isinstance(message, str):
+        message = message.lower()
+        if "access denied for resource" in message:
+            return "api_key_permission_denied"
+        if "unrecognised ip address" in message or "unrecognized ip address" in message:
+            return "outbound_ip_not_authorized"
+        if "sending platform" in message and (
+            "disabled" in message or "not activated" in message
+        ):
+            return "transactional_sending_unavailable"
+    return code if isinstance(code, str) and code in BREVO_ERROR_CODES else "unknown"
+
 
 def insert(db, model):
     return (sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert)(
@@ -75,10 +107,14 @@ def send_code(settings, email, code):
                 "Accept": "application/json",
             },
         )
-        status = connection.getresponse().status
-        if status == 201:
+        response = connection.getresponse()
+        if response.status == 201:
             return
-        logger.warning("Brevo rejected verification email: HTTP %s", status)
+        logger.warning(
+            "Brevo rejected verification email: HTTP %s (%s)",
+            response.status,
+            brevo_rejection_reason(response),
+        )
     except (OSError, TransportError, ValueError) as exc:
         logger.warning("Brevo request failed: %s", type(exc).__name__)
     finally:

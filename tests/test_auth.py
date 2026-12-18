@@ -295,7 +295,7 @@ def test_legacy_login_requires_mail_once(app):
 
 
 @pytest.mark.parametrize("failure", [401, 429, TimeoutError()])
-def test_delivery_fails_closed_and_uses_brevo(app, monkeypatch, failure):
+def test_delivery_fails_closed_and_uses_brevo(app, monkeypatch, caplog, failure):
     import json
     from unittest.mock import Mock
 
@@ -322,8 +322,14 @@ def test_delivery_fails_closed_and_uses_brevo(app, monkeypatch, failure):
         connection.request.side_effect = failure
     else:
         connection.getresponse.return_value.status = failure
+        connection.getresponse.return_value.read.return_value = (
+            b'{"code":"permission_denied","message":"private provider details"}'
+        )
     failed = start()
     assert failed.status_code == 503 and "fictional-api-key" not in failed.text
+    if isinstance(failure, int):
+        assert f"HTTP {failure} (permission_denied)" in caplog.text
+    assert "private provider details" not in caplog.text
     assert client.get("/api/auth/me").status_code == 401
     connection.request.side_effect = None
     connection.getresponse.return_value.status = 201
@@ -342,6 +348,38 @@ def test_delivery_fails_closed_and_uses_brevo(app, monkeypatch, failure):
     assert sent.json()["challenge"] not in message["textContent"]
     assert connection.close.call_count == 2
     assert client.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            b'{"code":"unauthorized","message":"Unrecognised IP address 192.0.2.10"}',
+            "outbound_ip_not_authorized",
+        ),
+        (
+            b'{"code":"permission_denied","message":"Your sending platform is disabled"}',
+            "transactional_sending_unavailable",
+        ),
+        (
+            b'{"message":"Access denied for resource transactional email"}',
+            "api_key_permission_denied",
+        ),
+        (b'{"code":"account_under_validation"}', "account_under_validation"),
+        (b'{"code":"untrusted content"}', "unknown"),
+        (b'{"code":[]}', "unknown"),
+        (b"<html>Forbidden</html>", "unrecognized_response"),
+    ],
+)
+def test_brevo_diagnostics_only_use_known_reasons(body, reason):
+    from unittest.mock import Mock
+
+    from locallink.verification import brevo_rejection_reason
+
+    response = Mock()
+    response.read.return_value = body
+    assert brevo_rejection_reason(response) == reason
+    response.read.assert_called_once_with(4096)
 
 
 def test_password_spaces_are_significant(app):

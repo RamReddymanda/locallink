@@ -134,7 +134,7 @@ export function Admin({ catalog, reloadCatalog }) {
   return (
     <>
       <div className="section-heading">
-        <h2>Listing review</h2>
+        <h2 id="review">Listing review</h2>
         <span>{pendingListings.length} pending</span>
       </div>
       {error && <Alert error>{error}</Alert>}
@@ -170,7 +170,7 @@ export function Admin({ catalog, reloadCatalog }) {
           ))}
         </section>
         <aside className="panel">
-          <h2>Service catalog</h2>
+          <h2 id="catalog">Service catalog</h2>
           <h3>Add a category</h3>
           <form onSubmit={(e) => addCatalog(e, "categories")}>
             <Field

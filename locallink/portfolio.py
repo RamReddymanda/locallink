@@ -1,3 +1,4 @@
+import base64
 import logging
 from contextlib import closing
 from uuid import uuid4
@@ -43,6 +44,24 @@ class R2Portfolio:
                 503, "Photo storage is temporarily unavailable"
             ) from None
         return key
+
+    def verify(self):
+        """Round-trip one disposable PNG using the same client as public photos."""
+        content = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        key = self.upload(content, "image/png")
+        try:
+            if self.read(key) != content:
+                raise HTTPException(503, "Photo storage returned different bytes")
+        finally:
+            try:
+                self.client.delete_object(Bucket=self.bucket, Key=key)
+            except (BotoCoreError, ClientError):
+                raise HTTPException(
+                    503, f"Could not remove verification object {key}"
+                ) from None
 
     def read(self, key: str) -> bytes:
         try:

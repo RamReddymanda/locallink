@@ -133,7 +133,19 @@ export function interpret(message, services, areas, now = new Date()) {
       ":" +
       String(start % 60).padStart(2, "0");
     patch.asap = false;
-    if (times.length === 2) patch.minutes = clock(times[1]) - start;
+    patch.flexible = false;
+    patch.endDate = "";
+    if (times.length === 2) {
+      const finish = clock(times[1]);
+      if (duration || /\b(flexible|between|anytime)\b/.test(text)) {
+        patch.flexible = true;
+        patch.until =
+          String(Math.floor(finish / 60)).padStart(2, "0") +
+          ":" +
+          String(finish % 60).padStart(2, "0");
+        if (!duration) patch.minutes = "";
+      } else patch.minutes = finish - start;
+    }
   }
   return patch;
 }
@@ -143,6 +155,8 @@ export function missing(d) {
   if (!d.area_id) return "Which Warangal locality should I search?";
   if (!d.asap && (!d.date || !d.clock))
     return "When should the visit start? Choose a date and time in IST or say ASAP.";
+  if (!d.asap && d.flexible && !d.until)
+    return "What is the latest time the visit can finish?";
   if (!d.preference)
     return "Should I prioritize lowest price or most experience?";
   if (!Number.isInteger(d.minutes) || d.minutes < 1 || d.minutes > 1440)
@@ -158,6 +172,15 @@ export function criteriaFor(d, now = Date.now()) {
     throw new Error("Choose a future appointment in IST.");
   if (!Number.isInteger(d.minutes) || d.minutes < 1 || d.minutes > 1440)
     throw new Error("Choose a duration between 1 and 1,440 minutes.");
+  const end = d.asap
+    ? start + 14 * 1440 * 60000
+    : d.flexible
+      ? Date.parse((d.endDate || d.date) + "T" + d.until + ":00+05:30")
+      : start + d.minutes * 60000;
+  if (!Number.isFinite(end) || end <= start)
+    throw new Error("Choose a finish after the earliest start.");
+  if (end - start < d.minutes * 60000)
+    throw new Error("The visit must fit inside your time window.");
   return {
     service_ids: d.service_ids,
     area_id: d.area_id,
@@ -168,9 +191,7 @@ export function criteriaFor(d, now = Date.now()) {
     budget_unit: d.budget_unit || "total",
     budget_scope: d.budget_scope || "whole_job",
     starts_at: new Date(start).toISOString(),
-    ends_at: new Date(
-      start + (d.asap ? 14 * 1440 : d.minutes) * 60000,
-    ).toISOString(),
-    ...(d.asap ? { duration_minutes: d.minutes } : {}),
+    ends_at: new Date(end).toISOString(),
+    ...(d.asap || d.flexible ? { duration_minutes: d.minutes } : {}),
   };
 }

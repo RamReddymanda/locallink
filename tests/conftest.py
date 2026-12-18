@@ -41,7 +41,17 @@ def app(tmp_path):
             )
         )
         db.commit()
-    app = create_app(Settings(database_url=url, secure_cookies=False))
+    app = create_app(
+        Settings(
+            _env_file=None,
+            database_url=url,
+            secure_cookies=False,
+            r2_account_id=None,
+            r2_bucket=None,
+            r2_access_key_id=None,
+            r2_secret_access_key=None,
+        )
+    )
     # Supply SQLite only in isolated tests. Production uses the PostgreSQL engine.
     with PortalClient(app) as client:
         app.state.engine.dispose()

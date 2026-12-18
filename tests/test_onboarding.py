@@ -414,3 +414,33 @@ def test_r2_upload_failure_leaves_the_listing_and_proofs_intact(app, r2_store):
     [listing] = client.get("/api/professional/listings").json()
     assert listing["proofs"] == []
     assert listing["status"] == "pending"
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_private_portfolio_probe_cleans_up(r2_store, monkeypatch, mismatch):
+    from fastapi import HTTPException
+
+    store, stub = r2_store
+    written = {}
+
+    def capture(**kwargs):
+        written.update(kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", capture)
+
+    def read(**kwargs):
+        assert kwargs == {"Bucket": store.bucket, "Key": written["Key"]}
+        assert written["ContentType"] == "image/png"
+        content = b"wrong" if mismatch else written["Body"]
+        return {"Body": BytesIO(content)}
+
+    monkeypatch.setattr(store.client, "get_object", read)
+    monkeypatch.setattr(
+        store.client, "delete_object", lambda **kwargs: written.update(deleted=kwargs)
+    )
+    if mismatch:
+        with pytest.raises(HTTPException, match="different bytes"):
+            store.verify()
+    else:
+        store.verify()
+    assert written["deleted"] == {"Bucket": store.bucket, "Key": written["Key"]}

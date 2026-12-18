@@ -16,6 +16,10 @@ export function ListingCard({ listing, children }) {
         </span>
       </div>
       <h3>{listing.title}</h3>
+      {listing.professional &&
+        !listing.title.includes(listing.professional) && (
+          <p className="font-bold text-pine">{listing.professional}</p>
+        )}
       <PortfolioPhotos photos={listing.portfolio} title={listing.title} />
       <p>{listing.description}</p>
       <div className="services">

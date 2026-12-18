@@ -53,9 +53,24 @@ def main():
             "expire-bookings",
             "booking-worker",
             "matching-worker",
+            "verify-portfolio",
         ],
     )
     args = parser.parse_args()
+    if args.command == "verify-portfolio":
+        from fastapi import HTTPException
+
+        from locallink.portfolio import R2Portfolio
+
+        settings = Settings()
+        if not settings.r2_account_id:
+            raise SystemExit("R2 is not configured. Set all four R2 settings.")
+        try:
+            R2Portfolio(settings).verify()
+        except HTTPException as error:
+            raise SystemExit(error.detail) from None
+        print("R2 upload, byte comparison and cleanup succeeded.")
+        return
     with Session(make_engine(Settings().database_url)) as db:
         if args.command == "matching-worker":
             from locallink.booking_api import IST

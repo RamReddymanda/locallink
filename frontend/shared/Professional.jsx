@@ -6,7 +6,7 @@ import { Input as Field } from "./components/ui";
 import { ListingCard } from "./components/booking/ListingCard";
 import { ListingBookingFields, ProfessionalBooking } from "./Booking";
 
-export function Professional({ catalog }) {
+export function Professional({ catalog, onUnread }) {
   const [listings, setListings] = useState([]);
   const [categoryId, setCategoryId] = useState("");
   const [error, setError] = useState("");
@@ -255,7 +255,7 @@ export function Professional({ catalog }) {
           </ListingCard>
         ))}
       </section>
-      <ProfessionalBooking listings={listings} />
+      <ProfessionalBooking onUnread={onUnread} listings={listings} />
     </div>
   );
 }

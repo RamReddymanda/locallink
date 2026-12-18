@@ -48,6 +48,8 @@ Public registration accepts Customer and Professional only. Admins can add catal
 
 Approved portfolio photos appear on discovery cards and appointment results. For Cloudflare R2, create a private **Standard** bucket, generate an Object Read & Write token restricted to that bucket, and set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the server environment. On Render, set the values in the web service's **Environment** tab. Apply migrations before starting the server.
 
+Run `python -m locallink.manage verify-portfolio` from the configured environment to upload a temporary PNG, compare the downloaded bytes and delete that object. The command exits with an error if settings are missing, the transfer fails or cleanup fails. If upload reports `AccessDenied`, check that the [R2 token](https://developers.cloudflare.com/r2/api/tokens/) has **Object Read & Write** for the configured bucket. A successful list operation alone does not verify uploads. Restart the application after changing settings. Local settings do not change Render.
+
 Only new photos marked for public display go to R2. The application checks listing approval and consent before serving a photo. Private uploads and old photo bytes stay in PostgreSQL. A deployment without R2 settings stores new photos in PostgreSQL. Keep the R2 settings in place once photos are stored there. [Cloudflare R2 setup](https://developers.cloudflare.com/r2/get-started/s3/).
 
 For frontend hot reload, run the API and the two commands below in separate terminals. Their API proxy targets port 8000.

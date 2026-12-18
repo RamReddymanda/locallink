@@ -101,3 +101,28 @@ test("short locality, plain budget and shared visit length", () => {
   assert.equal(missing(d), "");
   assert.throws(() => criteriaFor({ ...d, minutes: 0 }, +now), /duration/);
 });
+
+test("AC-11 explicit window keeps duration separate from the span", () => {
+  const d = parse(
+    "Plumber Demo North tomorrow between 9am and noon for 1 hour cheapest",
+  );
+  const q = criteriaFor(d, +now);
+  assert.equal(q.duration_minutes, 60);
+  assert.equal(q.starts_at, "2026-12-19T03:30:00.000Z");
+  assert.equal(q.ends_at, "2026-12-19T06:30:00.000Z");
+  assert.throws(() => criteriaFor({ ...d, until: "09:59" }, +now), /fit/);
+  assert.throws(() => criteriaFor({ ...d, until: "09:00" }, +now), /after/);
+  assert.equal(
+    criteriaFor({ ...d, until: "10:00" }, +now).duration_minutes,
+    60,
+  );
+  assert.equal(
+    criteriaFor({ ...d, endDate: "2026-12-20", until: "01:00" }, +now).ends_at,
+    "2026-12-19T19:30:00.000Z",
+  );
+  assert.equal(
+    criteriaFor({ ...d, flexible: false }, +now).duration_minutes,
+    undefined,
+  );
+  assert.match(missing({ ...d, until: "" }), /finish/);
+});

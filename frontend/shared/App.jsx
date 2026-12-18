@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
   BriefcaseBusiness,
   CalendarDays,
   Compass,
@@ -256,10 +257,14 @@ export default function App({ site }) {
   const [filter, setFilter] = useState(
     new URLSearchParams(location.search).get("q") || "",
   );
+  const [unread, setUnread] = useState(0);
+  const [filters, setFilters] = useState({});
+  const [shown, setShown] = useState(6);
   const [adminView, setAdminView] = useState(true);
   const [busy, setBusy] = useState(false);
   const customerAccount = !workspace && hash === "#account" && !session;
   const signedIn = (data) => {
+    setUnread(0);
     setCsrf(data.csrf);
     setSession(data.user);
   };
@@ -280,7 +285,13 @@ export default function App({ site }) {
     if (workspace || customerAccount) return;
     if (
       hash === "#explore" ||
-      (session && ["#appointment", "#booking-chat"].includes(hash))
+      (session &&
+        [
+          "#appointment",
+          "#booking-chat",
+          "#bookings",
+          "#notifications",
+        ].includes(hash))
     ) {
       document.getElementById(hash.slice(1))?.scrollIntoView();
     }
@@ -335,22 +346,51 @@ export default function App({ site }) {
   const canAdmin = session?.roles.includes("admin");
   const canBook = session?.roles.includes("customer");
   const appointmentHref = canBook ? "#appointment" : "#account";
-  const visibleListings = listings.filter((listing) => {
-    const category = catalog.find((c) => c.id === listing.category_id);
-    return [
-      listing.title,
-      listing.description,
-      listing.area,
-      ...(listing.localities ?? []),
+  const localities = [
+    ...new Set(listings.flatMap((l) => l.localities || [])),
+  ].sort();
+  const terms = filter.toLowerCase().trim().split(/\s+/);
+  const visibleListings = listings.filter((l) => {
+    const category = catalog.find((c) => c.id === l.category_id);
+    const text = [
+      l.professional,
+      l.title,
+      l.description,
+      l.area,
+      ...(l.localities || []),
       category?.name,
-      ...listing.services.map((service) => service.name),
+      ...l.services.map((s) => s.name),
+      ...l.price_options.map((o) => o.title),
     ]
       .join(" ")
-      .toLowerCase()
-      .includes(filter.trim().toLowerCase());
+      .toLowerCase();
+    return (
+      terms.every((term) => text.includes(term)) &&
+      (!filters.service ||
+        l.services.some((s) => s.id === Number(filters.service))) &&
+      (!filters.locality || l.localities.includes(filters.locality)) &&
+      l.experience >= Number(filters.years || 0)
+    );
   });
+  if (filters.order === "experience")
+    visibleListings.sort((a, b) => b.experience - a.experience);
+  if (filters.order === "rating")
+    visibleListings.sort(
+      (a, b) =>
+        (b.rating_summary?.average || 0) - (a.rating_summary?.average || 0),
+    );
+  const filtering = filter.trim() || Object.values(filters).some(Boolean);
+  function refine(field, value) {
+    setShown(6);
+    setFilters({ ...filters, [field]: value });
+  }
+  function clearFilters() {
+    setFilters({});
+    updateFilter("");
+  }
 
   function updateFilter(value) {
+    setShown(6);
     setFilter(value);
     const url = new URL(location.href);
     if (value) url.searchParams.set("q", value);
@@ -373,7 +413,7 @@ export default function App({ site }) {
   }
 
   return (
-    <div className={workspace ? "min-h-dvh" : "min-h-dvh pb-20 sm:pb-0"}>
+    <div className={workspace ? "min-h-dvh" : "min-h-dvh pb-20 md:pb-0"}>
       <a
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3"
         href="#main"
@@ -386,7 +426,7 @@ export default function App({ site }) {
           {!workspace && (
             <nav
               aria-label="Customer navigation"
-              className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:static sm:justify-start sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0"
+              className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:justify-start md:gap-1 md:border-0 md:bg-transparent md:p-0"
             >
               <a
                 className="nav-link flex-col gap-0 text-xs sm:flex-row sm:gap-1.5 sm:text-sm"
@@ -436,15 +476,29 @@ export default function App({ site }) {
               ) : (
                 <BriefcaseBusiness size={17} aria-hidden="true" />
               )}
-              <span className={session ? "hidden min-[390px]:inline" : ""}>
+              <span className={session ? "hidden lg:inline" : ""}>
                 {workspace ? "Customer site" : "Workspace"}
               </span>
               {session && (
-                <span className="sr-only min-[390px]:hidden">
+                <span className="sr-only lg:hidden">
                   {workspace ? "Customer site" : "Workspace"}
                 </span>
               )}
             </a>
+            {(canBook || (canProfessional && !(canAdmin && adminView))) && (
+              <a
+                className="nav-link relative"
+                href="#notifications"
+                aria-label={`Notifications, ${unread} unread`}
+              >
+                <Bell size={18} aria-hidden="true" />
+                {unread > 0 && (
+                  <span className="absolute -right-1 top-0 rounded-full bg-pine px-1.5 text-xs text-white">
+                    {unread}
+                  </span>
+                )}
+              </a>
+            )}
             {session && (
               <Button className="nav-link bg-transparent" onClick={logout}>
                 <LogOut size={17} aria-hidden="true" />
@@ -595,6 +649,73 @@ export default function App({ site }) {
                   onChange={(event) => updateFilter(event.target.value)}
                 />
               </label>
+              <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <label>
+                  Service
+                  <select
+                    value={filters.service || ""}
+                    onChange={(e) => refine("service", e.target.value)}
+                  >
+                    <option value="">All services</option>
+                    {catalog
+                      .flatMap((c) => c.services)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Locality
+                  <select
+                    value={filters.locality || ""}
+                    onChange={(e) => refine("locality", e.target.value)}
+                  >
+                    <option value="">All localities</option>
+                    {localities.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Experience
+                  <select
+                    value={filters.years || ""}
+                    onChange={(e) => refine("years", e.target.value)}
+                  >
+                    <option value="">Any experience</option>
+                    {[1, 3, 5, 10].map((y) => (
+                      <option key={y} value={y}>
+                        {y}+ years
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sort by
+                  <select
+                    value={filters.order || ""}
+                    onChange={(e) => refine("order", e.target.value)}
+                  >
+                    <option value="">Default order</option>
+                    <option value="rating">Highest rated</option>
+                    <option value="experience">Most experience</option>
+                  </select>
+                </label>
+              </div>
+              {!listingsLoading && !listingsError && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <span role="status" className="text-sm font-bold">
+                    {visibleListings.length} of {listings.length} listings
+                  </span>
+                  {filtering && (
+                    <Button quiet onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="mt-4">
                 {listingsLoading ? (
                   <p className="empty" role="status">
@@ -605,42 +726,46 @@ export default function App({ site }) {
                     {listingsError}
                   </p>
                 ) : visibleListings.length ? (
-                  <div className="listing-grid">
-                    {visibleListings.map((listing) => (
-                      <ListingCard key={listing.id} listing={listing}>
-                        <p>
-                          <RatingSummary summary={listing.rating_summary} />
-                        </p>
-                        <Button
-                          className="quiet"
-                          onClick={() => setProfileListing(listing.id)}
-                        >
-                          View worker profile{" "}
-                          <ArrowRight size={16} aria-hidden="true" />
-                        </Button>
-                      </ListingCard>
-                    ))}
-                  </div>
+                  <>
+                    <div className="listing-grid">
+                      {visibleListings.slice(0, shown).map((listing) => (
+                        <ListingCard key={listing.id} listing={listing}>
+                          <p>
+                            <RatingSummary summary={listing.rating_summary} />
+                          </p>
+                          <Button
+                            className="quiet"
+                            onClick={() => setProfileListing(listing.id)}
+                          >
+                            View worker profile{" "}
+                            <ArrowRight size={16} aria-hidden="true" />
+                          </Button>
+                        </ListingCard>
+                      ))}
+                    </div>
+                    {visibleListings.length > shown && (
+                      <Button
+                        quiet
+                        className="mt-4 w-full"
+                        onClick={() => setShown(shown + 6)}
+                      >
+                        Show more listings ({visibleListings.length - shown}{" "}
+                        remaining)
+                      </Button>
+                    )}
+                  </>
                 ) : (
                   <div className="empty">
                     <h3>
-                      {filter.trim()
+                      {filtering
                         ? "No matching listings"
                         : "No approved listings yet"}
                     </h3>
                     <p>
-                      {filter.trim()
+                      {filtering
                         ? "Try a different service, name, or locality."
                         : "Approved professionals will appear here."}
                     </p>
-                    {filter.trim() && (
-                      <Button
-                        className="quiet mt-3"
-                        onClick={() => updateFilter("")}
-                      >
-                        Clear search
-                      </Button>
-                    )}
                   </div>
                 )}
               </div>
@@ -675,6 +800,17 @@ export default function App({ site }) {
             )}
             {canAdmin && adminView ? (
               <>
+                <nav className="flex flex-wrap gap-2" aria-label="Admin tools">
+                  <a className="nav-link" href="#review">
+                    Listing review
+                  </a>
+                  <a className="nav-link" href="#catalog">
+                    Service catalog
+                  </a>
+                  <a className="nav-link" href="#localities">
+                    Localities
+                  </a>
+                </nav>
                 <Admin catalog={catalog} reloadCatalog={loadCatalog} />
                 <LocalityAdmin />
               </>
@@ -705,7 +841,7 @@ export default function App({ site }) {
                     jobs
                   </a>
                 </nav>
-                <Professional catalog={catalog} />
+                <Professional catalog={catalog} onUnread={setUnread} />
               </>
             ) : (
               <Section>
@@ -720,6 +856,7 @@ export default function App({ site }) {
         ) : canBook ? (
           <div className="space-y-5">
             <CustomerBooking
+              onUnread={setUnread}
               catalog={catalog}
               ratings={Object.fromEntries(
                 listings.map((listing) => [listing.id, listing.rating_summary]),

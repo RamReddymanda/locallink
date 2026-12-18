@@ -1,3 +1,4 @@
+import { WorkCalendar } from "./components/booking/WorkCalendar";
 import { VisitSettings } from "./components/booking/VisitSettings";
 import { criteriaFor } from "./chat";
 import React, { useEffect, useRef, useState } from "react";
@@ -78,7 +79,7 @@ export function LocalityAdmin() {
     }
   }
   return (
-    <Section>
+    <Section id="localities">
       <h2>Warangal localities</h2>
       <form onSubmit={save}>
         <label>
@@ -297,6 +298,7 @@ export function ListingBookingFields({
 }
 
 export function CustomerBooking({
+  onUnread,
   catalog,
   ratings,
   onReviewSaved,
@@ -325,6 +327,9 @@ export function CustomerBooking({
     return {
       date: initial.get("date") || start.slice(0, 10),
       clock: initial.get("clock") || start.slice(11, 16),
+      flexible: initial.get("flexible") === "true",
+      until: initial.get("until") || "",
+      endDate: initial.get("endDate") || "",
       asap: initial.get("asap") === "true",
       minutes: Number(initial.get("minutes")) || length || 60,
       preference: initial.get("preference") || "",
@@ -378,7 +383,14 @@ export function CustomerBooking({
     ])
       url.searchParams.set(name, values.get(name));
     for (const name of ["start", "end"]) url.searchParams.delete(name);
-    for (const name of ["date", "clock", "asap"])
+    for (const name of [
+      "date",
+      "clock",
+      "asap",
+      "flexible",
+      "until",
+      "endDate",
+    ])
       url.searchParams.set(name, visit[name] || "");
     url.searchParams.delete("service_ids");
     for (const sid of data.service_ids)
@@ -463,6 +475,8 @@ export function CustomerBooking({
         <form
           onSubmit={find}
           onChange={() => {
+            setError("");
+            setNotice("");
             setSelected(null);
             setResults(null);
           }}
@@ -559,8 +573,14 @@ export function CustomerBooking({
         {results && (
           <>
             <h3 ref={matchHeading} tabIndex={-1}>
-              Priced matches
+              Priced matches ({results.priced_matches.length})
             </h3>
+            {criteria?.duration_minutes && (
+              <p className="text-sm">
+                Showing {criteria.duration_minutes}-minute visits between{" "}
+                {time(criteria.starts_at)} and {time(criteria.ends_at)}.
+              </p>
+            )}
             {autoKey && results.priced_matches.length > 0 && !selected && (
               <BookingSummary
                 {...{ services, areas, criteria, busy }}
@@ -635,6 +655,7 @@ export function CustomerBooking({
         )}
       </Section>
       <BookingHistory
+        onUnread={onUnread}
         role="customer"
         version={version}
         onReviewSaved={onReviewSaved}
@@ -643,9 +664,10 @@ export function CustomerBooking({
   );
 }
 
-export function ProfessionalBooking({ listings }) {
+export function ProfessionalBooking({ listings, onUnread }) {
   const [calendar, setCalendar] = useState({ openings: [], reservations: [] });
   const [editing, setEditing] = useState(null);
+  const [published, setPublished] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
@@ -673,6 +695,7 @@ export function ProfessionalBooking({ listings }) {
       if (id) await api.patch(`/professional/availability/${id}`, data);
       else await api.post("/professional/availability", data);
       setEditing(null);
+      setPublished(localInput(data.starts_at).slice(0, 10));
       setVersion(version + 1);
       await refresh();
       return true;
@@ -691,6 +714,16 @@ export function ProfessionalBooking({ listings }) {
         aria-labelledby="availability-title"
       >
         <h2 id="availability-title">Availability</h2>
+        <WorkCalendar
+          key={version}
+          initialDay={published}
+          {...{ calendar, listings, busy, change }}
+          edit={(o) => {
+            setEditing(o);
+            document.getElementById("opening-form").scrollIntoView();
+          }}
+        />
+        <h3 id="opening-form">{editing ? "Edit opening" : "Add an opening"}</h3>
         <form
           key={editing?.id || "new"}
           onSubmit={async (event) => {
@@ -746,55 +779,9 @@ export function ProfessionalBooking({ listings }) {
           )}
         </form>
         {error && <Alert error>{error}</Alert>}
-        <h3>Published and paused openings</h3>
-        {calendar.openings.map((window) => (
-          <article className="booking-fields" key={window.id}>
-            <p>
-              {time(window.starts_at)} – {time(window.ends_at)} ·{" "}
-              {window.active ? "Published" : "Paused"}
-            </p>
-            <p>
-              {listings
-                .filter((item) => window.listing_ids.includes(item.id))
-                .map((item) => item.title)
-                .join(", ")}
-            </p>
-            {window.active && (
-              <p>
-                Free time ·{" "}
-                {window.free_slots.length
-                  ? window.free_slots
-                      .map(
-                        (slot) =>
-                          time(slot.starts_at) + " – " + time(slot.ends_at),
-                      )
-                      .join(" / ")
-                  : "No remaining time"}
-              </p>
-            )}
-            <Button quiet onClick={() => setEditing(window)} disabled={busy}>
-              Edit opening
-            </Button>{" "}
-            <Button
-              className="quiet"
-              onClick={() =>
-                change({ ...window, active: !window.active }, window.id)
-              }
-              disabled={busy}
-            >
-              {window.active ? "Pause" : "Resume"}
-            </Button>
-          </article>
-        ))}
-        <h3>Reserved appointments</h3>
-        {!calendar.reservations.length && <p>No upcoming reservations.</p>}
-        {calendar.reservations.map((row) => (
-          <p key={row.booking_id}>
-            #{row.booking_id} · {time(row.starts_at)} – {time(row.ends_at)}
-          </p>
-        ))}
       </Section>
       <BookingHistory
+        onUnread={onUnread}
         role="professional"
         version={version}
         onChange={refresh}
@@ -803,21 +790,52 @@ export function ProfessionalBooking({ listings }) {
   );
 }
 
-function BookingHistory({ role, version, onChange, onReviewSaved }) {
+function BookingHistory({ role, version, onChange, onReviewSaved, onUnread }) {
+  const [group, setGroup] = useState("all");
+  const [detail, setDetail] = useState(null);
+  const [focused, setFocused] = useState(null);
+  const sequence = useRef(0);
+  const focusDetail = useRef(false);
+  function openBooking(id) {
+    if (id === detail?.id) document.getElementById("booking-detail")?.focus();
+    else {
+      focusDetail.current = true;
+      setFocused(id);
+    }
+  }
+  useEffect(() => {
+    if (detail && focusDetail.current) {
+      document.getElementById("booking-detail")?.focus();
+      focusDetail.current = false;
+    }
+  }, [detail]);
   const [rows, setRows] = useState([]);
+  const [loadingRows, setLoadingRows] = useState(true);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [unread, setUnread] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
   const [noteOffset, setNoteOffset] = useState(0);
-  const [detail, setDetail] = useState(null);
-  const [focused, setFocused] = useState(null);
+
   async function refresh() {
+    const request = ++sequence.current;
     const [bookings, notes, booking] = await Promise.all([
-      api.get("/bookings", { params: { role, offset } }),
-      api.get("/notifications", { params: { offset: noteOffset } }),
+      api.get("/bookings", { params: { role, offset, group } }),
+      api.get("/notifications", {
+        params: { offset: noteOffset, unread_only: unreadOnly },
+      }),
       focused ? api.get(`/bookings/${focused}`) : null,
     ]);
+    if (request !== sequence.current) return;
+    setError("");
     setRows(bookings.data);
+    setLoadingRows(false);
+    const count = Number(notes.headers["x-unread-count"] || 0);
+    setUnread(count);
+    onUnread(count);
+    if (noteOffset > 0 && !notes.data.length) setNoteOffset(0);
+    if (offset > 0 && !bookings.data.length) setOffset(0);
     setNotifications(notes.data);
     setDetail(booking?.data || null);
   }
@@ -829,10 +847,11 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
     const timer = setInterval(update, 15000);
     document.addEventListener("visibilitychange", update);
     return () => {
+      sequence.current++;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [role, version, offset, noteOffset, focused]);
+  }, [role, version, offset, noteOffset, focused, group, unreadOnly]);
   return (
     <section
       className="panel"
@@ -848,15 +867,50 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
           {error}
         </p>
       )}
-      {!rows.length && <p className="empty">No bookings on this page.</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="tabs" role="group" aria-label="Booking status">
+        {["all", "upcoming", "pending", "completed", "closed"].map((value) => (
+          <Button
+            className="capitalize"
+            key={value}
+            aria-pressed={group === value}
+            onClick={() => {
+              if (value === group && offset === 0) return;
+              setGroup(value);
+              setOffset(0);
+              setLoadingRows(true);
+              setRows([]);
+              setFocused(null);
+              setDetail(null);
+            }}
+          >
+            {value}
+          </Button>
+        ))}
+      </div>
+      {loadingRows && !error && <p role="status">Loading bookings…</p>}
+      {!loadingRows && !rows.length && (
+        <p className="empty">
+          No {group === "all" ? "" : group} bookings on this page.
+        </p>
+      )}
+      <div className="grid gap-2">
         {rows.map((row) => (
           <Button
-            className="quiet"
+            className="quiet min-w-0 flex-wrap justify-between text-left [overflow-wrap:anywhere] aria-pressed:bg-mint"
             key={row.id}
-            onClick={() => setFocused(row.id)}
+            aria-pressed={focused === row.id}
+            onClick={() => openBooking(row.id)}
           >
-            #{row.id} · {row.terms.listing_title} · {label(row.status)}
+            <span className="grid gap-1">
+              #{row.id} · {row.terms.listing_title}
+              <small>
+                {time(row.starts_at)} ·{" "}
+                {role === "professional"
+                  ? row.customer
+                  : row.terms.professional}
+              </small>
+            </span>
+            <Badge status={row.status}>{label(row.status)}</Badge>
           </Button>
         ))}
       </div>
@@ -873,32 +927,67 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
         )}
       </nav>
       {detail && (
-        <BookingDetail
-          key={detail.id}
-          row={detail}
-          onReviewSaved={async (review) => {
-            setDetail((current) =>
-              current?.id === detail.id
-                ? { ...current, customer_review: review }
-                : current,
-            );
-            await onReviewSaved?.();
-          }}
-          refresh={async () => {
-            await refresh();
-            await onChange?.();
-          }}
-        />
+        <div id="booking-detail" tabIndex={-1}>
+          <BookingDetail
+            key={detail.id}
+            row={detail}
+            onReviewSaved={async (review) => {
+              setDetail((current) =>
+                current?.id === detail.id
+                  ? { ...current, customer_review: review }
+                  : current,
+              );
+              await onReviewSaved?.();
+            }}
+            refresh={async () => {
+              await refresh();
+              await onChange?.();
+            }}
+          />
+        </div>
       )}
-      <h3>Notifications</h3>
+      <div
+        className="flex flex-wrap items-center justify-between gap-2"
+        id="notifications"
+      >
+        <h3>
+          Notifications{" "}
+          <span role="status" className="tag">
+            {unread} unread
+          </span>
+        </h3>
+        <Button
+          quiet
+          aria-pressed={unreadOnly}
+          onClick={() => {
+            setNoteOffset(0);
+            setUnreadOnly(!unreadOnly);
+          }}
+        >
+          {unreadOnly ? "Show all" : "Unread only"}
+        </Button>
+      </div>
       {!notifications.length && <p>No notifications on this page.</p>}
       {notifications.map((note) => (
-        <article className="booking-fields" key={note.id}>
+        <article
+          className={
+            "booking-fields " +
+            (!note.read ? "border-l-4 border-l-pine bg-mint" : "")
+          }
+          key={note.id}
+        >
+          <small>
+            {!note.read && <strong className="text-pine">Unread · </strong>}
+            {time(note.created_at)}
+          </small>
           <p>
             Booking #{note.booking_id} · {label(note.kind)}{" "}
             {note.detail.reason ? `· ${label(note.detail.reason)}` : ""}
           </p>
-          <Button className="quiet" onClick={() => setFocused(note.booking_id)}>
+          <Button
+            className="quiet"
+            onClick={() => openBooking(note.booking_id)}
+          >
             View booking
           </Button>{" "}
           {!note.read && (

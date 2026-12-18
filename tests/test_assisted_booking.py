@@ -102,3 +102,44 @@ def test_flexible_slot_starts_after_busy_period_and_must_fit(scenario):
     assert not ok(post(client, "/matches", {**data, "duration_minutes": 121}))[
         "priced_matches"
     ]
+
+
+def test_history_tabs_and_unread_notices_follow_booking_state(scenario):
+    _, client, provider, customer, _, _, _, _, criteria, _ = scenario
+
+    def ids(role, group):
+        return [
+            r["id"]
+            for r in ok(client.get(f"/api/bookings?role={role}&group={group}&limit=1"))
+        ]
+
+    request, _ = submit_request(client, criteria, "hourly")
+    bid = request["id"]
+    assert ids("customer", "pending") == [bid]
+    assert ids("customer", "upcoming") == []
+    assert ids("customer", "completed") == []
+    ok(client.get("/api/bookings?role=professional&group=pending"), 403)
+    ok(client.get("/api/bookings?role=customer&group=invalid"), 422)
+    login(client, provider)
+    assert ids("professional", "pending") == [bid]
+    notes = client.get("/api/notifications?unread_only=true&limit=1")
+    assert notes.headers["X-Unread-Count"] == "1"
+    note = ok(notes)[0]
+    assert not note["read"] and note["booking_id"] == bid
+    ok(post(client, f"/bookings/{bid}/accept", key()))
+    assert ids("professional", "upcoming") == [bid]
+    assert ids("professional", "pending") == []
+    login(client, customer, site="customer")
+    assert ids("customer", "upcoming") == [bid]
+    assert ids("customer", "closed") == []
+    assert client.post(f"/api/notifications/{note['id']}/read").status_code == 404
+    notices = client.get("/api/notifications?unread_only=true")
+    assert notices.headers["X-Unread-Count"] == "1"
+    nid = ok(notices)[0]["id"]
+    assert client.post(f"/api/notifications/{nid}/read").is_success
+    after = client.get("/api/notifications?unread_only=true")
+    assert ok(after) == [] and after.headers["X-Unread-Count"] == "0"
+    assert ok(client.get("/api/notifications"))[0]["read"]
+    ok(post(client, f"/bookings/{bid}/cancel", key()))
+    assert ids("customer", "upcoming") == []
+    assert ids("customer", "closed") == [bid]

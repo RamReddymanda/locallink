@@ -251,3 +251,15 @@
     @apply aspect-[4/3] h-auto w-full object-cover;
   }
 }
+
+@layer components {
+  button.calendar-day {
+    @apply flex min-w-0 flex-col items-center gap-1 rounded-xl border border-line bg-white px-0 py-2 text-xs text-pine;
+  }
+  button.calendar-day strong {
+    @apply text-base;
+  }
+  button.calendar-day[aria-pressed="true"] {
+    @apply border-pine bg-pine text-white;
+  }
+}

@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, false, select
+from sqlalchemy import delete, false, func, select
 from sqlalchemy.orm import Session
 
 from locallink.booking_catalog import catalog_lock, professional_lock
@@ -25,6 +25,7 @@ from locallink.booking_reviews import (
     save_review,
 )
 from locallink.bookings import (
+    UNCONFIRMED,
     Action,
     Approval,
     Completion,
@@ -288,6 +289,7 @@ def submit_booking(
 def bookings(
     request: Request,
     role: Literal["customer", "professional"],
+    group: Literal["all", "upcoming", "pending", "completed", "closed"] = "all",
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
     user: User = Depends(current_user),
@@ -299,13 +301,18 @@ def bookings(
         Booking.customer_id if role == "customer" else Booking.professional_id
     ) == user.id
     expire_bookings(db, owned)
-    rows = db.scalars(
-        select(Booking)
-        .where(owned)
-        .order_by(Booking.id.desc())
-        .offset(offset)
-        .limit(limit)
-    )
+    query = select(Booking).where(owned)
+    if group == "upcoming":
+        query = query.where(
+            Booking.status == "confirmed", Booking.ends_at > now()
+        ).order_by(Booking.starts_at)
+    elif group == "pending":
+        query = query.where(Booking.status.in_(UNCONFIRMED))
+    elif group == "completed":
+        query = query.where(Booking.status == "completed")
+    elif group == "closed":
+        query = query.where(Booking.status.in_(("cancelled", "declined", "expired")))
+    rows = db.scalars(query.order_by(Booking.id.desc()).offset(offset).limit(limit))
     return [booking_data(db, row, user.id) for row in rows]
 
 
@@ -431,19 +438,27 @@ def update_review(
 @router.get("/notifications")
 def notifications(
     request: Request,
+    response: Response,
+    unread_only: bool = False,
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ):
-    rows = db.execute(
+    query = (
         select(Notification, BookingEvent)
         .join(BookingEvent, BookingEvent.id == Notification.event_id)
         .join(Booking, Booking.id == BookingEvent.booking_id)
         .where(Notification.recipient_id == user.id, portal_bookings(request, user))
-        .order_by(Notification.id.desc())
-        .offset(offset)
-        .limit(limit)
+    )
+    unread = query.where(Notification.read_at.is_(None))
+    response.headers["X-Unread-Count"] = str(
+        db.scalar(unread.with_only_columns(func.count(Notification.id)))
+    )
+    if unread_only:
+        query = unread
+    rows = db.execute(
+        query.order_by(Notification.id.desc()).offset(offset).limit(limit)
     )
     return [
         {

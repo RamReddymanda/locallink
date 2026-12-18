@@ -51,15 +51,18 @@ def current_user(request: Request, db: Session = Depends(database)) -> User:
     site = current_site(request)
     token = request.cookies.get(f"{site}_session", "")
     session = db.get(LoginSession, session_token_hash(site, token)) if token else None
-    if not session or session.expires < time.time():
+    if not session or session.expires <= time.time():
         raise HTTPException(401, "Please sign in")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         if not hmac.compare_digest(
-            request.headers.get("X-CSRF-Token", ""), session.csrf
+            request.headers.get("X-CSRF-Token", "").encode(), session.csrf.encode()
         ):
             raise HTTPException(403, "Refresh the page and try again")
     request.state.login_session = session
-    return db.get(User, session.user_id)
+    user = db.get(User, session.user_id)
+    if not user or user.email_status not in {"verified", "provisioned"}:
+        raise HTTPException(401, "Please verify your email")
+    return user
 
 
 def require_role(role: str):

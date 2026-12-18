@@ -135,6 +135,7 @@ def main():
             User(
                 email=email,
                 name="Administrator",
+                email_status="provisioned",
                 password_hash=hash_password(password),
                 roles=["admin"],
             )

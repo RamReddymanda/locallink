@@ -3,6 +3,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    brevo_sender_email: str | None = None
+    brevo_api_key: SecretStr | None = None
     secure_cookies: bool = False
     offer_signing_key: str | None = None
     run_booking_expiry: bool = False

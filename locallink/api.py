@@ -43,6 +43,7 @@ from locallink.security import (
     session_token_hash,
     site_roles,
 )
+from locallink.verification import throttle, verify_email
 
 router = APIRouter()
 professional = require_role("professional")
@@ -54,10 +55,26 @@ class Input(BaseModel):
 
 
 class Credentials(Input):
+    model_config = ConfigDict(str_strip_whitespace=False)
     email: str = Field(
-        min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
+        min_length=3,
+        max_length=254,
+        pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$",
     )
     password: str = Field(min_length=12, max_length=128)
+    challenge: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{43}$")
+    code: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+
+    @model_validator(mode="after")
+    def check_pair(self):
+        if (self.challenge is None) != (self.code is None):
+            raise ValueError("Provide both the code and challenge")
+        return self
+
+    @field_validator("email", "name", mode="before", check_fields=False)
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("email")
     @classmethod
@@ -66,8 +83,19 @@ class Credentials(Input):
 
 
 class Registration(Credentials):
+    email: str = Field(
+        max_length=254,
+        pattern=r"^[a-zA-Z0-9_+%'-]+(\.[a-zA-Z0-9_+%'-]+)*@[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$",
+    )
     name: str = Field(min_length=1, max_length=120)
     role: Literal["customer", "professional"]
+
+    @field_validator("password")
+    @classmethod
+    def password_length(cls, value):
+        if len(value.strip()) < 12:
+            raise ValueError("Use at least 12 characters excluding surrounding spaces")
+        return value
 
 
 class Enrollment(Input):
@@ -127,6 +155,7 @@ def user_data(user, site):
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "email_status": user.email_status,
         "roles": site_roles(site, user),
     }
 
@@ -174,7 +203,10 @@ def register(
     site = current_site(request)
     if data.role not in SITE_ROLES[site]:
         raise HTTPException(403, "Register from the site for this role")
+    if pending := verify_email(db, request, response, data):
+        return pending
     user = User(
+        email_status="verified",
         email=data.email,
         name=data.name,
         password_hash=hash_password(data.password),
@@ -199,12 +231,17 @@ def login(
     db: Session = Depends(database),
 ):
     site = current_site(request)
+    throttle(db, request, data.email, "login", 12, 300)
     user = db.scalar(select(User).where(User.email == data.email))
     # Run password derivation even when the account is absent.
     stored = user.password_hash if user else "0" * 32 + ":" + "0" * 128
     matches = password_matches(data.password, stored)
     if not user or not matches:
         raise HTTPException(401, "Email or password is incorrect")
+    if user.email_status == "pending":
+        if pending := verify_email(db, request, response, data):
+            return pending
+        user.email_status = "verified"
     return sign_in(user, site, request, response, db)
 
 

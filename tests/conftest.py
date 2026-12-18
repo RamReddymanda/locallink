@@ -16,6 +16,17 @@ class PortalClient(TestClient):
 
     site = "customer"
 
+    def verified_registration(self, url, **kwargs):
+        challenge = self.post(url, **kwargs)
+        if challenge.status_code != 202:
+            return challenge
+        payload = kwargs.pop("json")
+        return self.post(
+            url,
+            json={**payload, **challenge.json(), "code": self.mail[-1][1]},
+            **kwargs,
+        )
+
     def request(self, method, url, **kwargs):
         if url.startswith("/api/") and not url.startswith(
             ("/api/customer/", "/api/workspace/")
@@ -25,7 +36,12 @@ class PortalClient(TestClient):
 
 
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, monkeypatch):
+    mail = []
+    monkeypatch.setattr(
+        "locallink.verification.send_code",
+        lambda settings, email, code: mail.append((email, code)),
+    )
     url = "sqlite:///" + str(tmp_path / "test.db")
     engine = create_engine(url)
     Base.metadata.create_all(engine)
@@ -36,6 +52,7 @@ def app(tmp_path):
             User(
                 email="admin@example.test",
                 name="Admin",
+                email_status="provisioned",
                 password_hash=hash_password("fictional-test-password"),
                 roles=["admin"],
             )
@@ -56,4 +73,5 @@ def app(tmp_path):
     with PortalClient(app) as client:
         app.state.engine.dispose()
         app.state.engine = engine
+        client.mail = mail
         yield app, client

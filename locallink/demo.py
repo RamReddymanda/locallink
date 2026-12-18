@@ -14,7 +14,7 @@ from locallink.booking_models import (
 )
 from locallink.matching import now, utc
 from locallink.models import Category, Listing, Review, Service, User
-from locallink.security import hash_password
+from locallink.security import hash_password, password_matches
 
 DEMO_IDENTITIES = {
     "customer": "Demo Customer",
@@ -60,10 +60,18 @@ def seed_public_demo(db, passwords):
                 password_hash=hash_password(passwords[role]),
             )
             db.add(user)
-        elif user.name != name or role not in user.roles:
+        elif (
+            user.name != name
+            or role not in user.roles
+            or (
+                user.email_status == "pending"
+                and not password_matches(passwords[role], user.password_hash)
+            )
+        ):
             raise SystemExit(
                 f"Demo identity already belongs to another account: {email}"
             )
+        user.email_status = "provisioned"
         users[role] = user
 
     area = db.scalar(

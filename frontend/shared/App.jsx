@@ -16,6 +16,7 @@ import {
   Monitor,
   Search,
   ShieldCheck,
+  CircleUserRound,
   Wrench,
 } from "lucide-react";
 import { api, setCsrf } from "./api";
@@ -52,17 +53,29 @@ function Auth({ role, onSignedIn }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function submit(event) {
+  const [pending, setPending] = useState(null);
+  async function submit(event, resend = false) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const values = Object.fromEntries(new FormData(event.target));
+    const values = pending
+      ? { ...pending.values }
+      : Object.fromEntries(new FormData(event.currentTarget));
+    if (pending && !resend) {
+      values.challenge = pending.challenge;
+      values.code = new FormData(event.currentTarget).get("code");
+    }
     if (register) values.role = role;
     try {
       const { data } = await api.post(
         `/auth/${register ? "register" : "login"}`,
         values,
       );
+      if (data.challenge) {
+        setPending({ values, challenge: data.challenge, resent: resend });
+        setShowPassword(false);
+        return;
+      }
       onSignedIn(data);
     } catch (e) {
       setError(e.message);
@@ -70,6 +83,60 @@ function Auth({ role, onSignedIn }) {
       setBusy(false);
     }
   }
+  if (pending)
+    return (
+      <section
+        className={customer ? "customer-account-form" : "panel auth"}
+        id="account"
+      >
+        <ShieldCheck size={32} className="text-pine" aria-hidden="true" />
+        <Heading>Check your email</Heading>
+        <p role="status">
+          {pending.resent ? "We sent a new code" : "We sent an 8-digit code"} to{" "}
+          <strong className="break-all">{pending.values.email}</strong>. It
+          expires in 10 minutes.
+        </p>
+        <form onSubmit={submit} key={pending.challenge}>
+          <Field
+            label="Verification code"
+            name="code"
+            autoComplete="one-time-code"
+            autoFocus
+            inputMode="numeric"
+            pattern="[0-9]{8}"
+            maxLength={8}
+            required
+          />
+          {error && <Alert error>{error}</Alert>}
+          <Button disabled={busy}>
+            {busy
+              ? "Please wait…"
+              : register
+                ? "Verify and create account"
+                : "Verify and sign in"}
+          </Button>
+          <Button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={(event) => submit(event, true)}
+          >
+            Send a new code
+          </Button>
+          <Button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              setPending(null);
+              setError("");
+            }}
+          >
+            Start over
+          </Button>
+        </form>
+      </section>
+    );
   return (
     <section
       className={customer ? "customer-account-form" : "panel auth"}
@@ -276,7 +343,6 @@ export default function App({ site }) {
     setListingsError("");
   }
   useEffect(() => {
-    if (workspace) return;
     const syncHash = () => setHash(location.hash);
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
@@ -336,6 +402,7 @@ export default function App({ site }) {
   async function logout() {
     try {
       await api.post("/auth/logout");
+      if (location.hash === "#profile") location.hash = "";
       setSession(null);
       setCsrf("");
     } catch (e) {
@@ -398,6 +465,49 @@ export default function App({ site }) {
     history.replaceState(null, "", url);
   }
 
+  if (session && hash === "#profile") {
+    return (
+      <main className="mx-auto max-w-xl space-y-6 px-5 py-10">
+        <a
+          className="inline-flex items-center gap-2 font-semibold text-pine"
+          href="#"
+        >
+          <ArrowLeft size={18} /> Back to{" "}
+          {workspace ? "workspace" : "customer home"}
+        </a>
+        <section className="panel space-y-6">
+          <div className="flex items-center gap-3">
+            <CircleUserRound className="text-pine" size={38} />
+            <h1 className="text-3xl font-bold">My profile</h1>
+          </div>
+          <dl className="grid gap-5 break-words">
+            <div>
+              <dt className="text-sm text-slate-600">Display name</dt>
+              <dd className="break-all font-semibold">{session.name}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-600">Email address</dt>
+              <dd className="break-all">{session.email}</dd>
+              <dd className="mt-2 inline-flex items-center gap-2 rounded-full bg-mint px-3 py-1 text-sm text-pine">
+                <ShieldCheck size={16} />
+                {session.email_status === "verified"
+                  ? "Email verified"
+                  : "Operator-created account"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-600">Access on this site</dt>
+              <dd className="capitalize">
+                {session.roles.join(", ") || "No role enrolled"}
+              </dd>
+            </div>
+          </dl>
+          {error && <Alert error>{error}</Alert>}
+          <Button onClick={logout}>Sign out of this site</Button>
+        </section>
+      </main>
+    );
+  }
   if (customerAccount) {
     return (
       <CustomerAccount
@@ -500,11 +610,17 @@ export default function App({ site }) {
               </a>
             )}
             {session && (
-              <Button className="nav-link bg-transparent" onClick={logout}>
-                <LogOut size={17} aria-hidden="true" />
-                <span className="hidden sm:inline">Sign out</span>
-                <span className="sr-only sm:hidden">Sign out</span>
-              </Button>
+              <>
+                <a className="nav-link" href="#profile" aria-label="My profile">
+                  <CircleUserRound size={19} />
+                  <span className="hidden lg:inline">Profile</span>
+                </a>
+                <Button className="nav-link bg-transparent" onClick={logout}>
+                  <LogOut size={17} aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign out</span>
+                  <span className="sr-only sm:hidden">Sign out</span>
+                </Button>
+              </>
             )}
           </nav>
         </div>

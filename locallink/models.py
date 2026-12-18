@@ -24,6 +24,21 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(Text)
     roles: Mapped[list] = mapped_column(JSON)
+    email_status: Mapped[str] = mapped_column(String(16), default="pending")
+
+
+class AuthLimit(Base):
+    __tablename__ = "auth_limits"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+    expires: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class EmailChallenge(Base):
+    __tablename__ = "email_challenges"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+    expires: Mapped[int] = mapped_column(Integer, index=True)
 
 
 class LoginSession(Base):

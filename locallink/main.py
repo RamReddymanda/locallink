@@ -6,7 +6,9 @@ from pathlib import Path
 
 from anyio import create_task_group, sleep, to_thread
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -72,10 +74,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             booking_router, prefix=prefix, include_in_schema=prefix != "/api"
         )
 
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        if "/auth/" in request.url.path:
+            return JSONResponse(
+                {
+                    "detail": [
+                        {"loc": error["loc"], "msg": error["msg"]}
+                        for error in exc.errors()
+                    ]
+                },
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await request_validation_exception_handler(request, exc)
+
     @application.middleware("http")
     async def protect_auth_origin(request, call_next):
-        from fastapi.responses import JSONResponse
-
         if (
             request.url.path.endswith(("/auth/login", "/auth/register"))
             and request.method == "POST"
@@ -84,7 +99,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse(
                     {"detail": "Use the Local Link sign-in form"}, status_code=403
                 )
-        return await call_next(request)
+        response = await call_next(request)
+        if "/auth/" in request.url.path:
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     application.mount(
         "/static", StaticFiles(directory=package_dir / "static"), name="static"

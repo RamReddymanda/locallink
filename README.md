@@ -34,6 +34,16 @@ Create `.env` on first setup and keep any existing local settings on subsequent 
 
 Install Node.js 22.12+ or 24 before the frontend commands. The seed command can be repeated. It adds Technical, Education and Labour and starter services, with electrical repairs under Technical and plumbing under Labour. These assignments can be extended through the admin catalog.
 
+### Email verification and profiles
+
+Configure email delivery **before** running migration `0007_email_verification` on a shared database. It revokes existing non-admin sessions. Self-registered users must prove mailbox access on their next password login. Accounts with inaccessible or fictional email addresses cannot complete that step. Operator-created admins and seeded demo identities use passwords and show their provisioned status separately. Run the existing demo seed commands again after migration for previously seeded identities.
+
+1. [Verify your Gmail address as a Brevo sender](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email). Set `BREVO_SENDER_EMAIL` to that address and `BREVO_API_KEY` to your API key in the ignored backend `.env` or Render's service environment. Local Link uses Brevo's HTTPS API on Render Free. Brevo can rewrite the From address for free email domains. Missing settings or failed delivery block verification.
+2. Run `python -m alembic upgrade head`, rebuild both sites with `npm.cmd run build` and restart the API. Keep `SECURE_COOKIES=true` on HTTPS. Configure the server to trust forwarded client addresses only from your own proxy so IP limits work correctly.
+3. Register with a mailbox you control. Enter the latest eight-digit code in the same form within ten minutes. Check **My profile**, sign out, and sign in again. The profile displays your name, email status and roles for the current site. It is read-only.
+
+Registration and first-time legacy login return HTTP 202 with a challenge. Resubmit the original fields with that challenge and the emailed code. No signup account or session is created before verification. The API limits each email to 12 login submissions per five minutes, three sends and six code submissions per ten minutes across both sites. IP limits are ten times those counts. The test suite uses a simulated mailbox.
+
 Register through the site for your role. You can use the same account credentials in the other site and choose to enroll in its role. Each site requires its own sign-in and sign-out. One browser can hold both sessions at once, with the same account or different accounts. Existing shared sessions require a fresh sign-in after the update.
 
 Provision an admin through the trusted local terminal. The password is requested interactively and stored as a salted scrypt hash.

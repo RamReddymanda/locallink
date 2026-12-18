@@ -20,10 +20,10 @@ def post(client, path, data):
 
 def register(client, email="pro@example.test", role="professional"):
     client.site = "customer" if role == "customer" else "workspace"
-    response = post(
-        client,
-        "/auth/register",
-        dict(
+    response = client.verified_registration(
+        "/api/auth/register",
+        headers={"X-Requested-With": "LocalLink"},
+        json=dict(
             email=email,
             name="Fictional Provider",
             password="fictional-test-password",

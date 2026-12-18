@@ -114,6 +114,7 @@ def populate(db, *, directory=None, today=None, secret=None):
             db.add(user)
             db.flush()
             created += 1
+        user.email_status = "provisioned"
         places = [areas[a], areas[b]]
         if a == "HN":
             places.append(areas["DN"])

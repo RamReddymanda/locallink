@@ -1,6 +1,8 @@
+import { Button, Alert } from "./components/ui";
 import React, { useEffect, useState } from "react";
 import { api } from "./api";
-import { Field, ListingCard } from "./App";
+import { Input as Field } from "./components/ui";
+import { ListingCard } from "./components/booking/ListingCard";
 
 function ReviewForm({ listing, catalog, refresh, reloadCatalog }) {
   const [resolutions, setResolutions] = useState({});
@@ -64,13 +66,13 @@ function ReviewForm({ listing, catalog, refresh, reloadCatalog }) {
                 ))}
               </select>
             </label>
-            <button
+            <Button
               className="quiet"
               disabled={busy}
               onClick={() => createService(name)}
             >
               Add “{name}” to catalog
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -88,13 +90,9 @@ function ReviewForm({ listing, catalog, refresh, reloadCatalog }) {
           Reason
           <textarea name="reason" maxLength={3000} />
         </label>
-        <button disabled={busy}>Save decision</button>
+        <Button disabled={busy}>Save decision</Button>
       </form>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
     </>
   );
 }
@@ -139,25 +137,21 @@ export function Admin({ catalog, reloadCatalog }) {
         <h2>Listing review</h2>
         <span>{pendingListings.length} pending</span>
       </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
       <div className="workspace-grid">
         <section>
           {!listings.length && (
             <p className="empty">No listings to review yet.</p>
           )}
           {listings.length > 0 && (
-            <button
+            <Button
               className="quiet mb-3"
               type="button"
               aria-pressed={showAll}
               onClick={() => setShowAll(!showAll)}
             >
               {showAll ? "Show pending only" : "Show all listings"}
-            </button>
+            </Button>
           )}
           {!showAll && listings.length > 0 && !pendingListings.length && (
             <p className="empty" role="status">
@@ -186,7 +180,7 @@ export function Admin({ catalog, reloadCatalog }) {
               minLength={2}
               maxLength={120}
             />
-            <button disabled={busy}>Add category</button>
+            <Button disabled={busy}>Add category</Button>
           </form>
           <h3>Add a service</h3>
           <form onSubmit={(e) => addCatalog(e, "services")}>
@@ -208,7 +202,7 @@ export function Admin({ catalog, reloadCatalog }) {
               minLength={2}
               maxLength={120}
             />
-            <button disabled={busy}>Add service</button>
+            <Button disabled={busy}>Add service</Button>
           </form>
           <h3>Category suggestions</h3>
           {suggestions.length ? (

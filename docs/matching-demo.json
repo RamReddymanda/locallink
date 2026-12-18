@@ -1,0 +1,71 @@
+{
+  "fictional": true,
+  "areas": {
+    "HN": "Hanamkonda",
+    "KZ": "Kazipet",
+    "NA": "Nakkalagutta",
+    "SU": "Subedari",
+    "WA": "Warangal",
+    "HB": "Housing Board Colony"
+  },
+  "shifts": {
+    "early": ["07:00-13:00"],
+    "day": ["09:00-17:00"],
+    "late": ["10:00-18:00"],
+    "short": ["09:00-11:30"],
+    "afternoon": ["14:30-19:00"],
+    "split": ["08:00-12:00", "16:00-20:00"],
+    "weekend": ["09:00-16:00"]
+  },
+  "columns": ["id", "name", "service", "years", "inr", "kind", "scope", "area", "second_area", "shift"],
+  "profiles": [
+    ["T01", "Shakti Rao", "Tutoring", 5, 450, "hourly", "whole_job", "HN", "SU", "short"],
+    ["T02", "Ram Das", "Tutoring", 4, 600, "hourly", "whole_job", "HN", "WA", "day"],
+    ["T03", "Abhi Kumar", "Tutoring", 2, 480, "hourly", "whole_job", "HN", "HB", "day"],
+    ["T04", "Sahithi Devi", "Tutoring", 5, 500, "hourly", "whole_job", "WA", "KZ", "weekend"],
+    ["T05", "Meera Rao", "Tutoring", 1, 300, "hourly", "whole_job", "HB", "NA", "day"],
+    ["T06", "Arun Teja", "Tutoring", 12, 1000, "hourly", "whole_job", "KZ", "SU", "early"],
+    ["T07", "Kavya Sen", "Tutoring", 9, 750, "hourly", "whole_job", "NA", "WA", "late"],
+    ["T08", "Harish Dev", "Tutoring", 6, 550, "hourly", "whole_job", "SU", "HB", "split"],
+    ["T09", "Swathi Rani", "Tutoring", 8, 650, "hourly", "whole_job", "WA", "KZ", "weekend"],
+    ["T10", "Rohit Lal", "Tutoring", 3, 400, "hourly", "whole_job", "HB", "NA", "day"],
+    ["P01", "Ramesh Rao", "Plumbing", 8, 500, "fixed", "labour", "HN", "SU", "day"],
+    ["P02", "Suresh Das", "Plumbing", 3, 350, "fixed", "labour", "HN", "WA", "late"],
+    ["P03", "Ravi Kumar", "Plumbing", 6, 450, "fixed", "labour", "HN", "HB", "day"],
+    ["P04", "Farhan Ali", "Plumbing", 12, 600, "fixed", "labour", "HN", "KZ", "late"],
+    ["P05", "Kiran Reddy", "Plumbing", 1, 250, "fixed", "labour", "HB", "NA", "day"],
+    ["P06", "Vinod Lal", "Plumbing", 14, 900, "fixed", "labour", "KZ", "SU", "early"],
+    ["P07", "Naresh Dev", "Plumbing", 6, 550, "fixed", "labour", "NA", "WA", "late"],
+    ["P08", "Arjun Sen", "Plumbing", 10, 700, "fixed", "labour", "SU", "HB", "split"],
+    ["P09", "Mohan Raj", "Plumbing", 4, 400, "fixed", "labour", "WA", "KZ", "weekend"],
+    ["P10", "Pavan Teja", "Plumbing", 9, 800, "fixed", "labour", "HB", "NA", "day"],
+    ["E01", "Kiran Singh", "Electrical repairs", 6, 650, "fixed", "labour", "HN", "SU", "day"],
+    ["E02", "Dev Rao", "Electrical repairs", 3, 550, "fixed", "labour", "HN", "WA", "day"],
+    ["E03", "Manoj Kumar", "Electrical repairs", 8, 600, "fixed", "labour", "HN", "HB", "afternoon"],
+    ["E04", "Raj Patel", "Electrical repairs", 1, 300, "fixed", "labour", "WA", "KZ", "weekend"],
+    ["E05", "Deepa Das", "Electrical repairs", 15, 1200, "fixed", "labour", "HB", "NA", "day"],
+    ["E06", "Naveen Raj", "Electrical repairs", 4, 450, "fixed", "labour", "KZ", "SU", "early"],
+    ["E07", "Sandeep Sen", "Electrical repairs", 7, 800, "fixed", "labour", "NA", "WA", "late"],
+    ["E08", "Hari Teja", "Electrical repairs", 10, 750, "fixed", "labour", "SU", "HB", "split"],
+    ["E09", "Vijay Dev", "Electrical repairs", 5, 500, "fixed", "labour", "WA", "KZ", "weekend"],
+    ["E10", "Ajay Lal", "Electrical repairs", 12, 950, "fixed", "labour", "HB", "NA", "day"],
+    ["C01", "Nisha Rao", "Computer repair", 2, 400, "fixed", "whole_job", "KZ", "SU", "early"],
+    ["C02", "Priya Lal", "Computer repair", 4, 650, "fixed", "whole_job", "NA", "WA", "late"],
+    ["C03", "Anu Dev", "Computer repair", 12, 1500, "fixed", "whole_job", "SU", "HB", "split"],
+    ["C04", "Vamsi Kumar", "Computer repair", 6, 900, "fixed", "whole_job", "WA", "KZ", "weekend"],
+    ["C05", "Neha Sen", "Computer repair", 9, 1100, "fixed", "whole_job", "HB", "NA", "day"],
+    ["F01", "Ashok Raj", "Furniture assembly", 1, 300, "fixed", "labour", "KZ", "SU", "early"],
+    ["F02", "Sameer Ali", "Furniture assembly", 3, 500, "fixed", "labour", "NA", "WA", "late"],
+    ["F03", "Suman Das", "Furniture assembly", 5, 750, "fixed", "labour", "SU", "HB", "split"],
+    ["F04", "Geetha Rao", "Furniture assembly", 9, 1100, "fixed", "labour", "WA", "KZ", "weekend"],
+    ["F05", "Venu Sen", "Furniture assembly", 13, 1500, "fixed", "labour", "HB", "NA", "day"]
+  ],
+  "additional_listings": [
+    ["P01", "Electrical repairs", 4, 750, "fixed", "labour"],
+    ["C03", "Tutoring", 3, 600, "hourly", "whole_job"]
+  ],
+  "planned_reservations": [
+    ["P01", "Plumbing", "10:00-11:00"],
+    ["F04", "Furniture assembly", "09:00-16:00"]
+  ]
+}

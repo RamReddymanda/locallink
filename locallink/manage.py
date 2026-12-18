@@ -43,6 +43,7 @@ def main():
         choices=[
             "seed",
             "seed-booking-demo",
+            "seed-matching-demo",
             "seed-public-demo",
             "admin",
             "expire-bookings",
@@ -53,6 +54,11 @@ def main():
     with Session(make_engine(Settings().database_url)) as db:
         if args.command == "seed":
             seed(db)
+            return
+        if args.command == "seed-matching-demo":
+            from locallink.matching_demo import populate
+
+            populate(db)
             return
         if args.command == "seed-booking-demo":
             seed(db)

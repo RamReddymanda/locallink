@@ -1,3 +1,5 @@
+import { Section } from "./components/layout";
+import { Button, Alert } from "./components/ui";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -15,9 +17,11 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
-import { api, apiBase, setCsrf } from "./api";
+import { api, setCsrf } from "./api";
 import { Professional } from "./Professional";
-import { PortfolioPhotos } from "./PortfolioPhotos";
+import { Input as Field } from "./components/ui";
+import { ListingCard } from "./components/booking/ListingCard";
+import { Header } from "./components/layout";
 import { Admin } from "./Admin";
 import { CustomerBooking, LocalityAdmin } from "./Booking";
 import { RatingSummary, WorkerProfile } from "./Reviews";
@@ -37,72 +41,6 @@ function Brand({ workspace }) {
       </span>
       Local Link
     </a>
-  );
-}
-
-export function Field({ label, ...props }) {
-  return (
-    <label>
-      {label}
-      <input {...props} />
-    </label>
-  );
-}
-
-export function ListingCard({ listing, children }) {
-  return (
-    <article className="card">
-      <div className="card-top">
-        <span className="tag" data-status={listing.status}>
-          {listing.status.replaceAll("_", " ")}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <MapPin size={14} aria-hidden="true" />
-          {listing.localities?.length
-            ? listing.localities.join(", ")
-            : listing.area}
-        </span>
-      </div>
-      <h3>{listing.title}</h3>
-      <PortfolioPhotos photos={listing.portfolio} title={listing.title} />
-      <p>{listing.description}</p>
-      <div className="services">
-        {listing.services.map((s) => (
-          <span key={s.id}>{s.name}</span>
-        ))}
-        {listing.custom_services?.map((s) => (
-          <span key={s}>{s} · proposed</span>
-        ))}
-      </div>
-      <p>{listing.experience} years of experience</p>
-      {(listing.price_options || []).map((option) => (
-        <p key={option.id}>
-          <strong>{option.title}</strong>
-          {" · "}
-          {option.amount
-            ? `₹${option.amount}${option.kind === "hourly" ? " per hour" : ""}`
-            : "Custom estimate"}
-          {option.visit_fee && ` · ₹${option.visit_fee} assessment fee`}
-          {option.included_scope && ` · Includes ${option.included_scope}`}
-          {option.exclusions && ` · Excludes ${option.exclusions}`}
-        </p>
-      ))}
-      {listing.details && <p>{listing.details}</p>}
-      {listing.proofs?.map((p) => (
-        <p key={p.id}>
-          <a href={`${apiBase}/proofs/${p.id}`}>
-            Download {p.kind} · {p.filename}
-          </a>
-        </p>
-      ))}
-      {listing.reviews?.map((r, i) => (
-        <p key={i} className="review">
-          {r.decision.replaceAll("_", " ")} · {r.reason || "Approved"} ·{" "}
-          {new Date(r.date).toLocaleDateString()}
-        </p>
-      ))}
-      {children}
-    </article>
   );
 }
 
@@ -198,14 +136,14 @@ function Auth({ role, onSignedIn }) {
                 autoComplete={register ? "new-password" : "current-password"}
                 aria-describedby={register ? "password-length" : undefined}
               />
-              <button
+              <Button
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-1 bg-transparent px-2 text-pine hover:bg-mint"
                 type="button"
                 onClick={() => setShowPassword((visible) => !visible)}
               >
                 {showPassword ? "Hide" : "Show"}
-              </button>
+              </Button>
             </div>
             {register && (
               <small id="password-length">Use at least 12 characters.</small>
@@ -225,19 +163,15 @@ function Auth({ role, onSignedIn }) {
             {register && <small>Use at least 12 characters.</small>}
           </>
         )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button
+        {error && <Alert error>{error}</Alert>}
+        <Button
           className={customer ? "mt-1 min-h-12" : undefined}
           disabled={busy}
         >
           {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
-        </button>
+        </Button>
       </form>
-      <button
+      <Button
         type="button"
         className="text-button"
         disabled={busy}
@@ -250,7 +184,7 @@ function Auth({ role, onSignedIn }) {
         {register
           ? "Already have an account? Sign in"
           : "New here? Create an account"}
-      </button>
+      </Button>
     </section>
   );
 }
@@ -267,7 +201,7 @@ function CustomerAccount({ loading, error, onSignedIn }) {
   }, []);
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-line bg-white">
+      <Header>
         <div className="page-width flex min-h-16 items-center justify-between gap-2">
           <Brand />
           <a className="nav-link" href="#explore">
@@ -275,7 +209,7 @@ function CustomerAccount({ loading, error, onSignedIn }) {
             Browse services
           </a>
         </div>
-      </header>
+      </Header>
       <main
         ref={main}
         tabIndex={-1}
@@ -344,7 +278,10 @@ export default function App({ site }) {
   }, [workspace]);
   useEffect(() => {
     if (workspace || customerAccount) return;
-    if (hash === "#explore" || (session && hash === "#appointment")) {
+    if (
+      hash === "#explore" ||
+      (session && ["#appointment", "#booking-chat"].includes(hash))
+    ) {
       document.getElementById(hash.slice(1))?.scrollIntoView();
     }
   }, [customerAccount, hash, session, workspace]);
@@ -443,7 +380,7 @@ export default function App({ site }) {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-20 border-b border-line bg-white">
+      <Header sticky>
         <div className="page-width flex min-h-16 items-center justify-between gap-2">
           <Brand workspace={workspace} />
           {!workspace && (
@@ -509,15 +446,15 @@ export default function App({ site }) {
               )}
             </a>
             {session && (
-              <button className="nav-link bg-transparent" onClick={logout}>
+              <Button className="nav-link bg-transparent" onClick={logout}>
                 <LogOut size={17} aria-hidden="true" />
                 <span className="hidden sm:inline">Sign out</span>
                 <span className="sr-only sm:hidden">Sign out</span>
-              </button>
+              </Button>
             )}
           </nav>
         </div>
-      </header>
+      </Header>
 
       <main
         id="main"
@@ -567,6 +504,14 @@ export default function App({ site }) {
                   Find an appointment{" "}
                   <ArrowRight size={17} aria-hidden="true" />
                 </a>
+                {canBook && (
+                  <a
+                    className="mt-3 font-bold text-citrus underline"
+                    href="#booking-chat"
+                  >
+                    Chat to book
+                  </a>
+                )}
               </div>
               <div className="relative h-40 bg-mint sm:h-52 md:h-auto">
                 <img
@@ -603,7 +548,7 @@ export default function App({ site }) {
                       category.name.toLowerCase() ===
                       filter.trim().toLowerCase();
                     return (
-                      <button
+                      <Button
                         className="group flex w-full items-center justify-start gap-3 rounded-2xl border border-line bg-white p-3 text-left text-ink shadow-panel hover:border-pine/40 hover:bg-mint/40 aria-pressed:border-pine aria-pressed:bg-mint sm:items-start sm:p-4"
                         type="button"
                         key={category.id}
@@ -630,7 +575,7 @@ export default function App({ site }) {
                           size={16}
                           aria-hidden="true"
                         />
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -666,13 +611,13 @@ export default function App({ site }) {
                         <p>
                           <RatingSummary summary={listing.rating_summary} />
                         </p>
-                        <button
+                        <Button
                           className="quiet"
                           onClick={() => setProfileListing(listing.id)}
                         >
                           View worker profile{" "}
                           <ArrowRight size={16} aria-hidden="true" />
-                        </button>
+                        </Button>
                       </ListingCard>
                     ))}
                   </div>
@@ -689,12 +634,12 @@ export default function App({ site }) {
                         : "Approved professionals will appear here."}
                     </p>
                     {filter.trim() && (
-                      <button
+                      <Button
                         className="quiet mt-3"
                         onClick={() => updateFilter("")}
                       >
                         Clear search
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -703,11 +648,7 @@ export default function App({ site }) {
           </>
         )}
 
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        {error && <Alert error>{error}</Alert>}
         {loading ? (
           <p className="empty" id="account" role="status">
             Loading your account…
@@ -718,18 +659,18 @@ export default function App({ site }) {
           <div className="space-y-5">
             {canAdmin && (
               <div className="tabs" role="group" aria-label="Workspace view">
-                <button
+                <Button
                   aria-pressed={adminView}
                   onClick={() => setAdminView(true)}
                 >
                   Admin review
-                </button>
-                <button
+                </Button>
+                <Button
                   aria-pressed={!adminView}
                   onClick={() => setAdminView(false)}
                 >
                   My professional profile
-                </button>
+                </Button>
               </div>
             )}
             {canAdmin && adminView ? (
@@ -767,13 +708,13 @@ export default function App({ site }) {
                 <Professional catalog={catalog} />
               </>
             ) : (
-              <section className="panel">
+              <Section>
                 <h2>Offer your skills</h2>
                 <p>Add professional enrollment to your account.</p>
-                <button disabled={busy} onClick={() => enroll("professional")}>
+                <Button disabled={busy} onClick={() => enroll("professional")}>
                   Become a professional
-                </button>
-              </section>
+                </Button>
+              </Section>
             )}
           </div>
         ) : canBook ? (
@@ -788,15 +729,15 @@ export default function App({ site }) {
             />
           </div>
         ) : (
-          <section className="panel" id="account" tabIndex={-1}>
+          <Section id="account" tabIndex={-1}>
             <h2>Book local services</h2>
             <p>
               Add customer enrollment to your account to request appointments.
             </p>
-            <button disabled={busy} onClick={() => enroll("customer")}>
+            <Button disabled={busy} onClick={() => enroll("customer")}>
               Enroll as a customer
-            </button>
-          </section>
+            </Button>
+          </Section>
         )}
       </main>
       {profileListing !== null && (

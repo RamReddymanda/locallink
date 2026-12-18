@@ -39,7 +39,7 @@ from locallink.bookings import (
     end_request,
     expire_bookings,
 )
-from locallink.matching import Criteria, Interval, now, search, utc
+from locallink.matching import Criteria, Interval, free_intervals, now, search, utc
 from locallink.models import Listing, User
 from locallink.portfolio import portfolio_ids
 from locallink.security import (
@@ -142,30 +142,45 @@ def window_data(db, window):
 
 @router.get("/professional/availability")
 def availability(user: User = Depends(professional), db: Session = Depends(database)):
+    current = now()
+    earliest = current.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    reservations = db.scalars(
+        select(BookingReservation)
+        .where(
+            BookingReservation.professional_id == user.id,
+            BookingReservation.released_at.is_(None),
+            BookingReservation.ends_at > current,
+        )
+        .order_by(BookingReservation.starts_at)
+    ).all()
+    busy = [(row.starts_at, row.ends_at) for row in reservations]
+    openings = []
+    for window in db.scalars(
+        select(AvailabilityWindow)
+        .where(AvailabilityWindow.professional_id == user.id)
+        .order_by(AvailabilityWindow.starts_at)
+    ):
+        data = window_data(db, window)
+        data["free_slots"] = (
+            [
+                {"starts_at": start, "ends_at": end}
+                for start, end in free_intervals(
+                    max(earliest, data["starts_at"]), data["ends_at"], busy
+                )
+            ]
+            if window.active
+            else []
+        )
+        openings.append(data)
     return {
-        "openings": [
-            window_data(db, window)
-            for window in db.scalars(
-                select(AvailabilityWindow)
-                .where(AvailabilityWindow.professional_id == user.id)
-                .order_by(AvailabilityWindow.starts_at)
-            )
-        ],
+        "openings": openings,
         "reservations": [
             {
                 "booking_id": row.booking_id,
                 "starts_at": utc(row.starts_at),
                 "ends_at": utc(row.ends_at),
             }
-            for row in db.scalars(
-                select(BookingReservation)
-                .where(
-                    BookingReservation.professional_id == user.id,
-                    BookingReservation.released_at.is_(None),
-                    BookingReservation.ends_at > now(),
-                )
-                .order_by(BookingReservation.starts_at)
-            )
+            for row in reservations
         ],
     }
 
@@ -220,14 +235,24 @@ def save_window(
     return window_data(db, window)
 
 
+class MatchInput(Criteria):
+    duration_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+
 @router.post("/matches")
 def matches(
-    data: Criteria,
+    data: MatchInput,
     request: Request,
     user: User = Depends(customer),
     db: Session = Depends(database),
 ):
-    results = search(db, data, request.app.state.offer_signing_key)
+    results = search(
+        db,
+        Criteria.model_validate(data.model_dump()),
+        request.app.state.offer_signing_key,
+        customer_id=user.id,
+        duration_minutes=data.duration_minutes,
+    )
     offers = results["priced_matches"] + results["quote_required"]
     listing_ids = {offer["listing_id"] for offer in offers}
     ratings = rating_summaries(db, listing_ids)

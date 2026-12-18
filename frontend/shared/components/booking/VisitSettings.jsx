@@ -1,0 +1,87 @@
+import React from "react";
+import { Input, Select } from "../ui";
+import { preferences } from "./BookingSummary";
+
+export function VisitSettings({ values, onEdit, manual = false }) {
+  const { asap, date, clock, minutes, preference } = values;
+  return (
+    <fieldset>
+      <legend>Visit settings</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={!!asap}
+          onChange={(e) =>
+            onEdit({
+              asap: e.target.checked,
+              preference: e.target.checked
+                ? "earliest"
+                : preference === "earliest"
+                  ? ""
+                  : preference,
+            })
+          }
+        />{" "}
+        As soon as possible
+      </label>
+      {asap && (
+        <small>Search the next 14 days, starting 15 minutes from now.</small>
+      )}
+      <div className="form-row">
+        {!asap && (
+          <>
+            <Input
+              label="Date (IST)"
+              type="date"
+              name="date"
+              required
+              value={date || ""}
+              onChange={(e) => onEdit({ date: e.target.value })}
+            />
+            <Input
+              label="Start time (IST)"
+              type="time"
+              name="clock"
+              required
+              value={clock || ""}
+              onChange={(e) => onEdit({ clock: e.target.value })}
+            />
+          </>
+        )}
+        <Input
+          label="Duration (minutes)"
+          name="minutes"
+          type="number"
+          required
+          min="1"
+          max="1440"
+          value={minutes ?? 60}
+          onChange={(e) =>
+            onEdit({
+              minutes: e.target.value === "" ? "" : Number(e.target.value),
+            })
+          }
+        />
+        <Select
+          label="Auto-match preference"
+          name="preference"
+          value={preference || ""}
+          onChange={(e) => onEdit({ preference: e.target.value })}
+        >
+          <option value="" disabled={!manual}>
+            {manual
+              ? "Manual search · lowest price first"
+              : "Choose preference"}
+          </option>
+          {Object.entries(preferences)
+            .filter(([id]) => asap || id !== "earliest")
+            .map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+        </Select>
+      </div>
+    </fieldset>
+  );
+}

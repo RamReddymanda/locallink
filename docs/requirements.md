@@ -80,6 +80,8 @@ Use a stable ordering for any remaining ties. An experience threshold filters re
 
 ## 6. Completion, payments, reviews and fees
 
+**Current release scope (2026-12-18).** Local Link is free to use. Defer customer checkout, direct-payment confirmation, professional joining fees, subscriptions, and platform fee collection. Keep booking estimates, quote approval, and completion amounts available as booking details. The payment and fee requirements below describe future work.
+
 | ID | Requirement |
 |---|---|
 | **PAY-01** | The professional records completed work and the final amount. If the amount differs from the agreed estimate or quote, keep the earlier terms in history and require customer approval of the exact revision before recording payment against the new amount. Estimates may vary with work or materials. The estimate notice explains the approval rule. |
@@ -150,7 +152,7 @@ Ramesh's cap is **₹600 per hour**. The original examples used both **9–11 a.
 
 1. Deliver one manual booking from skill submission and admin approval through search, request and confirmation. Use **AC-01** to verify it end to end.
 2. Add deterministic Auto-match and verify the ranking and category scenarios. Connect AI chat to the same matching and booking operations, then add voice input.
-3. Complete proof and profile workflows, payment options and reviews. Demonstrate in-app payment in test mode for the challenge. Add automated tests and verify the released demo.
+3. Complete proof and profile workflows and reviews. Add automated tests and verify the released demo. Revisit payment options and a test-mode checkout demo when the owner reopens payment scope.
 
 Before enabling live payments or fee collection, the project owner must settle the payment provider, platform fee policy by profession, and how cancellations and refunds affect a fee. Make the response timeout configurable so the booking flow can be tested while the final policy is open. Review the proposed defaults for certificate privacy, full-slot matching, and price and experience tie-breaks before treating them as final.
 

@@ -81,5 +81,8 @@ jobs:
       - name: Apply database migrations
         run: python -m alembic upgrade head
 
+      - name: Test chat interpretation and authorization
+        run: node --test tests/chat.test.js
+
       - name: Run booking and smoke checks
-        run: python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_booking_reviews.py tests/test_booking_postgres.py tests/test_demo.py tests/test_smoke.py
+        run: python -m pytest -v tests/test_matching.py tests/test_bookings.py tests/test_assisted_booking.py tests/test_booking_overlap.py tests/test_booking_reviews.py tests/test_booking_postgres.py tests/test_demo.py tests/test_demo_design.py tests/test_smoke.py

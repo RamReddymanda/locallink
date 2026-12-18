@@ -61,7 +61,17 @@ Check frontend formatting with `npm.cmd exec prettier -- --check frontend packag
 
 The development URLs are `http://127.0.0.1:5173/customer/` and `http://127.0.0.1:5174/workspace/`. Production builds are served by FastAPI at one origin. Set `SECURE_COOKIES=true` when serving behind HTTPS. Keep API requests on that origin and do not enable permissive credentialed CORS. The API client supplies CSRF tokens on writes, preserves validation errors, and never automatically retries submissions.
 
-Manual booking supports fixed appointments in Warangal, locality coverage by skill, and hourly, fixed package, and custom estimate pricing. Start by adding localities through the admin workspace, then submit and approve a listing and publish an opening for that skill. The customer can request the appointment and follow its status in booking history. Custom estimates and changed amounts require customer approval. Auto-match, AI, flexible windows, payments, and customer reviews follow in later milestones.
+Manual search, Auto-match and chat share visit settings. Choose a date and start time in IST or select **As soon as possible**, then set the duration in minutes. Manual search also supports custom estimates. Review the proposed time before sending. Custom estimates and changed amounts require customer approval.
+
+For the [40-person matching demo](docs/matching-demo.md), use a dedicated migrated local database and run these commands from the repository root in the project environment.
+
+```powershell
+python -m locallink.manage seed-booking-demo
+python -m locallink.manage seed-matching-demo
+python -m scripts.seed_matching_bookings
+```
+
+The seed creates 30 calendar days of openings starting today and adds Demo North coverage to the Hanamkonda group. The booking script adds three fictional customers and six examples, including one historical opening and completed lesson. Existing fixtures are skipped on rerun. Use a fresh demo database and separate checkout to start a new schedule. Keep the generated login files under `.local/` private and retain them for repeat runs.
 
 To add fictional localities for a demo and process unanswered requests locally, run the following commands. Run the worker in its own terminal alongside Uvicorn.
 
@@ -84,7 +94,19 @@ The container builds both sites, migrates the database, and seeds fictional fixt
 
 For a mobile demo, request an upcoming slot as the customer, accept it as the professional, and check the confirmed status in customer history. Once the appointment has started, mark it complete as the professional and post or edit the review as the customer.
 
+## Auto-match and chat
+
+Sign in as a customer and choose **Chat to book**. Try “My tap broke. I need a plumber ASAP.” Select the locality if asked. The catalogue needs an approved plumbing listing with a priced option and a published opening there. With the standard tutoring demo, try “I need a tutor ASAP” instead.
+
+Chat uses a small in-browser English service classifier and rules for scheduling and budgets. It can miss unfamiliar wording. Review **Edit visit** to correct the interpretation. The initial job description is shared with the professional when you submit. The chat transcript stays in the browser and clears on reload.
+
+ASAP searches the next 14 days starting 15 minutes ahead, with a 60-minute visit by default. Change the duration under **Edit visit**. For a fixed time, try “Saturday 9 am to noon, lowest price, up to ₹500 per hour.” Check the proposed appointment and estimate, then type “book it” or use **Send booking request**. A changed offer needs fresh approval.
+
+For **Auto-match**, fill out **Find an appointment**, choose lowest price or most experience, search, then select **Auto-match and request**. Both paths use the same server checks as manual booking. Only the professional's acceptance or approval of a revised quote confirms the appointment.
+
 ## Check and build
+
+Run `node --test tests/chat.test.js` for chat interpretation and consent, and `python -m pytest tests/test_assisted_booking.py` in the project environment for assisted booking API scenarios.
 
 The login and onboarding API tests call FastAPI directly and use a temporary SQLite database. Run them independently of the frontend build and PostgreSQL service.
 

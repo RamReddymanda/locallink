@@ -1,6 +1,9 @@
+import { Section } from "./components/layout";
+import { Button, Alert } from "./components/ui";
 import React, { useEffect, useState } from "react";
 import { api } from "./api";
-import { Field, ListingCard } from "./App";
+import { Input as Field } from "./components/ui";
+import { ListingCard } from "./components/booking/ListingCard";
 import { ListingBookingFields, ProfessionalBooking } from "./Booking";
 
 export function Professional({ catalog }) {
@@ -92,7 +95,7 @@ export function Professional({ catalog }) {
   }
   return (
     <div className="workspace-grid">
-      <section className="panel">
+      <Section>
         <h2>{editing ? "Edit skill listing" : "Submit a skill listing"}</h2>
         <p className="text-sm">
           Add the details customers need to choose your service.
@@ -178,9 +181,9 @@ export function Professional({ catalog }) {
               placeholder="For example, parts are charged separately."
             />
           </label>
-          <button disabled={busy}>
+          <Button disabled={busy}>
             {busy ? "Please wait…" : "Submit for review →"}
-          </button>
+          </Button>
         </form>
         <details>
           <summary>Suggest a missing category</summary>
@@ -192,20 +195,12 @@ export function Professional({ catalog }) {
               maxLength={120}
               required
             />
-            <button disabled={busy}>Send suggestion</button>
+            <Button disabled={busy}>Send suggestion</Button>
           </form>
         </details>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="notice">
-            {notice}
-          </p>
-        )}
-      </section>
+        {error && <Alert error>{error}</Alert>}
+        {notice && <Alert>{notice}</Alert>}
+      </Section>
       <section
         id="my-listings"
         tabIndex={-1}
@@ -222,7 +217,7 @@ export function Professional({ catalog }) {
         )}
         {listings.map((l) => (
           <ListingCard key={l.id} listing={l}>
-            <button
+            <Button
               className="quiet"
               onClick={() => {
                 const form = document.getElementById("listing-form");
@@ -255,7 +250,7 @@ export function Professional({ catalog }) {
               }}
             >
               Edit and resubmit
-            </button>
+            </Button>
             <ProofUpload listingId={l.id} refresh={refresh} />
           </ListingCard>
         ))}
@@ -343,14 +338,10 @@ function ProofUpload({ listingId, refresh }) {
         ) : (
           <p>Only you and authorized reviewers can see this document.</p>
         )}
-        <button disabled={busy}>Upload for review</button>
+        <Button disabled={busy}>Upload for review</Button>
       </form>
       {status && <p role="status">{status}</p>}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
     </details>
   );
 }

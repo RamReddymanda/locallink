@@ -30,6 +30,7 @@ from locallink.matching import (
     offer,
     offer_token,
     overlaps,
+    search,
     utc,
 )
 from locallink.models import Listing, User
@@ -180,6 +181,7 @@ class Action(BaseModel):
 
 
 class Submission(Criteria, Action):
+    method: Literal["manual", "auto", "chat"] = "manual"
     option_id: int
     offer_token: str | None = Field(default=None, max_length=64)
 
@@ -294,6 +296,12 @@ def create_booking(db, customer_id, data, secret, timeout):
     db.refresh(listing)
     criteria = Criteria.model_validate(data.model_dump())
     area = criteria.validate_search(db)
+    if data.method != "manual":
+        if "preference" not in data.model_fields_set:
+            raise HTTPException(422, "Choose a ranking preference")
+        ranked = search(db, criteria, secret, customer_id=customer_id)["priced_matches"]
+        if not ranked or ranked[0]["id"] != option.id:
+            conflict("offer_unavailable")
     if listing.owner_id == customer_id:
         raise HTTPException(422, "Choose another professional")
     available = (
@@ -318,6 +326,7 @@ def create_booking(db, customer_id, data, secret, timeout):
     elif data.offer_token:
         conflict("terms_changed")
     booking = Booking(
+        method=data.method,
         customer_id=customer_id,
         professional_id=listing.owner_id,
         listing_id=listing.id,
@@ -563,6 +572,7 @@ def act(db, actor, booking_id, action, data, revision=None):
 
 def booking_data(db, booking, actor, history=False):
     result = {
+        "method": booking.method,
         "id": booking.id,
         "status": booking.status,
         "reason": booking.reason,

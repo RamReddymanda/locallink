@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
@@ -62,7 +62,7 @@ class Criteria(Interval):
     budget_unit: Literal["hour", "total"] = "total"
     budget_scope: Literal["labour", "whole_job"] = "whole_job"
     experience: int = Field(default=0, ge=0, le=80)
-    preference: Literal["price", "experience"] = "price"
+    preference: Literal["price", "experience", "earliest"] = "price"
 
     def validate_search(self, db):
         area = db.get(ServiceArea, self.area_id)
@@ -201,7 +201,60 @@ def offer_token(secret, criteria, terms):
     return hmac.new(secret.encode(), digest.encode(), hashlib.sha256).hexdigest()
 
 
-def search(db, criteria, secret):
+def first_slot(db, listing, criteria, duration):
+    """A free interval can start at the lower bound, an opening or a release."""
+    start, end = criteria.starts_at, criteria.ends_at
+    openings = db.execute(
+        select(AvailabilityWindow.starts_at, AvailabilityWindow.ends_at)
+        .join(AvailabilityWindowListing)
+        .where(
+            AvailabilityWindowListing.listing_id == listing.id,
+            AvailabilityWindow.active,
+            *overlaps(AvailabilityWindow, start, end),
+        )
+        .order_by(AvailabilityWindow.starts_at)
+    )
+    spans = []
+    for left, right in openings:
+        left, right = max(start, utc(left)), min(end, utc(right))
+        if spans and left <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(right, spans[-1][1]))
+        else:
+            spans.append((left, right))
+    busy = db.execute(
+        select(BookingReservation.starts_at, BookingReservation.ends_at)
+        .where(
+            BookingReservation.professional_id == listing.owner_id,
+            BookingReservation.released_at.is_(None),
+            *overlaps(BookingReservation, start, end),
+        )
+        .order_by(BookingReservation.starts_at)
+    ).all()
+    for left, right in spans:
+        for cursor, limit in free_intervals(left, right, busy):
+            if cursor + duration <= limit:
+                return criteria.model_copy(
+                    update={"starts_at": cursor, "ends_at": cursor + duration}
+                )
+    return None
+
+
+def free_intervals(cursor, limit, reservations):
+    """Subtract ordered half-open commitments across every skill."""
+    for start, end in reservations:
+        start, end = utc(start), utc(end)
+        if start >= limit:
+            break
+        if start > cursor:
+            yield cursor, start
+        cursor = max(cursor, end)
+        if cursor >= limit:
+            return
+    if cursor < limit:
+        yield cursor, limit
+
+
+def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
     criteria.validate_search(db)
     priced, quotes = [], []
     for listing in db.scalars(
@@ -214,25 +267,34 @@ def search(db, criteria, secret):
             Listing.experience >= criteria.experience,
         )
     ):
-        if not eligible(db, listing, criteria.service_ids, criteria.area_id):
-            continue
-        if not covers(db, listing.id, criteria.starts_at, criteria.ends_at) or occupied(
-            db, listing.owner_id, criteria.starts_at, criteria.ends_at
+        if listing.owner_id == customer_id or not eligible(
+            db, listing, criteria.service_ids, criteria.area_id
         ):
+            continue
+        slot = criteria
+        if duration_minutes:
+            slot = first_slot(
+                db, listing, criteria, timedelta(minutes=duration_minutes)
+            )
+            if slot is None:
+                continue
+        elif not covers(
+            db, listing.id, criteria.starts_at, criteria.ends_at
+        ) or occupied(db, listing.owner_id, criteria.starts_at, criteria.ends_at):
             continue
         for option in db.scalars(
             select(PriceOption).where(
                 PriceOption.listing_id == listing.id, PriceOption.active
             )
         ):
-            terms = offer(db, listing, option, criteria)
+            terms = offer(db, listing, option, slot)
             if terms is None:
                 continue
             if terms["quote_reason"]:
                 quotes.append(terms)
             else:
                 priced.append(
-                    {**terms, "offer_token": offer_token(secret, criteria, terms)}
+                    {**terms, "offer_token": offer_token(secret, slot, terms)}
                 )
 
     def rank(row):
@@ -247,7 +309,8 @@ def search(db, criteria, secret):
             if criteria.preference == "experience"
             else (scope, price, -row["experience"])
         )
-        return (*order, row["starts_at"], row["listing_id"], row["id"])
+        first = (row["starts_at"],) if criteria.preference == "earliest" else ()
+        return (*first, *order, row["starts_at"], row["listing_id"], row["id"])
 
     return {
         "priced_matches": sorted(priced, key=rank),

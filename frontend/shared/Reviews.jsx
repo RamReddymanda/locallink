@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import { Button, Alert } from "./components/ui";
+import { Modal } from "./components/ui";
+import React, { useEffect, useState } from "react";
 import { Star, X } from "lucide-react";
 import { api } from "./api";
 
@@ -18,12 +20,11 @@ export function RatingSummary({ summary }) {
 }
 
 export function WorkerProfile({ listingId, onClose }) {
-  const dialog = useRef(null);
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    dialog.current.showModal();
+
     api
       .get(`/listings/${listingId}/worker`, { signal: controller.signal })
       .then(({ data }) => setProfile(data))
@@ -33,25 +34,21 @@ export function WorkerProfile({ listingId, onClose }) {
     return () => controller.abort();
   }, [listingId]);
   return (
-    <dialog
+    <Modal
       className="worker-profile"
-      ref={dialog}
+
       onClose={onClose}
       aria-labelledby="worker-name"
     >
       <div className="card-top">
         <h2 id="worker-name">{profile?.name || "Worker profile"}</h2>
         <form method="dialog">
-          <button className="quiet" aria-label="Close worker profile">
+          <Button className="quiet" aria-label="Close worker profile">
             <X size={18} aria-hidden="true" /> Close
-          </button>
+          </Button>
         </form>
       </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
       {!profile && !error && <p role="status">Loading reviews…</p>}
       {profile?.listings.map((listing) => (
         <section className="booking-fields" key={listing.id}>
@@ -73,7 +70,7 @@ export function WorkerProfile({ listingId, onClose }) {
           ))}
         </section>
       ))}
-    </dialog>
+    </Modal>
   );
 }
 
@@ -107,16 +104,12 @@ export function BookingReview({ bookingId, review, onSaved, refresh }) {
   return (
     <section className="booking-fields">
       <h4>Your review</h4>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
       {review && !editing ? (
         <>
           <strong>{review.rating}/5</strong>
           <p className="review-comment">{review.comment}</p>
-          <button
+          <Button
             className="quiet"
             onClick={() => {
               setError("");
@@ -124,7 +117,7 @@ export function BookingReview({ bookingId, review, onSaved, refresh }) {
             }}
           >
             Edit review
-          </button>
+          </Button>
         </>
       ) : (
         <form onSubmit={submit}>
@@ -151,11 +144,11 @@ export function BookingReview({ bookingId, review, onSaved, refresh }) {
             />
           </label>
           <div>
-            <button disabled={busy}>
+            <Button disabled={busy}>
               {editing ? "Save changes" : "Post review"}
-            </button>
+            </Button>
             {editing && (
-              <button
+              <Button
                 type="button"
                 disabled={busy}
                 className="quiet"
@@ -165,7 +158,7 @@ export function BookingReview({ bookingId, review, onSaved, refresh }) {
                 }}
               >
                 Cancel edit
-              </button>
+              </Button>
             )}
           </div>
         </form>

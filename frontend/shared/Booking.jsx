@@ -1,11 +1,25 @@
+import { VisitSettings } from "./components/booking/VisitSettings";
+import { criteriaFor } from "./chat";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Search } from "lucide-react";
 import { api } from "./api";
-import { PortfolioPhotos } from "./PortfolioPhotos";
-import { BookingReview, RatingSummary } from "./Reviews";
-
-const estimateNotice =
-  "The final amount may vary if the work or materials change. The professional must send a revised amount for your approval.";
+import { BookingChat } from "./BookingChat";
+import {
+  BookingSummary,
+  preferences,
+} from "./components/booking/BookingSummary";
+import {
+  ProfessionalCard as Offer,
+  time,
+  estimateNotice,
+} from "./components/booking/ProfessionalCard";
+import {
+  BookingCriteria,
+  AvailabilityPicker,
+} from "./components/booking/BookingCriteria";
+import { Alert, Button, Badge } from "./components/ui";
+import { Section } from "./components/layout";
+import { BookingReview } from "./Reviews";
 const pending = ["requested", "awaiting_customer_approval"];
 const labels = {
   awaiting_customer_approval: "Awaiting customer approval",
@@ -21,12 +35,6 @@ const errorText = (error) =>
   (typeof error.message === "string"
     ? error.message
     : "Could not save your changes.");
-const time = (value) =>
-  new Date(value).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }) + " IST";
 const toInstant = (value) => new Date(value + ":00+05:30").toISOString();
 const localInput = (value) =>
   new Date(new Date(value).getTime() + 19800000).toISOString().slice(0, 16);
@@ -70,14 +78,14 @@ export function LocalityAdmin() {
     }
   }
   return (
-    <section className="panel">
+    <Section>
       <h2>Warangal localities</h2>
       <form onSubmit={save}>
         <label>
           New locality
           <input name="locality" required maxLength={120} />
         </label>
-        <button>Add locality</button>
+        <Button>Add locality</Button>
       </form>
       {areas.map((area) => (
         <form
@@ -98,7 +106,7 @@ export function LocalityAdmin() {
             <input name="active" type="checkbox" defaultChecked={area.active} />{" "}
             Active
           </label>
-          <button>Save locality</button>
+          <Button>Save locality</Button>
         </form>
       ))}
       {(error || message) && (
@@ -106,7 +114,7 @@ export function LocalityAdmin() {
           {error || message}
         </p>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -267,22 +275,22 @@ export function ListingBookingFields({
                 onChange={(e) => update(index, { exclusions: e.target.value })}
               />
             </label>
-            <button
+            <Button
               type="button"
               className="quiet"
               onClick={() => setPrices(prices.filter((_, i) => i !== index))}
             >
               Remove option
-            </button>
+            </Button>
           </div>
         ))}
-        <button
+        <Button
           type="button"
           className="quiet"
           onClick={() => setPrices([...prices, { ...emptyPrice }])}
         >
           Add pricing option
-        </button>
+        </Button>
       </fieldset>
     </>
   );
@@ -301,9 +309,27 @@ export function CustomerBooking({
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
   const [criteria, setCriteria] = useState(null);
+  const [autoKey, setAutoKey] = useState(null);
+  const services = catalog.flatMap((category) => category.services);
   const [selected, setSelected] = useState(null);
   const [version, setVersion] = useState(0);
   const [initial] = useState(() => new URLSearchParams(location.search));
+  const [visit, setVisit] = useState(() => {
+    const start = initial.get("start") || "";
+    const length =
+      start && initial.get("end")
+        ? (Date.parse(initial.get("end") + "+05:30") -
+            Date.parse(start + "+05:30")) /
+          60000
+        : 60;
+    return {
+      date: initial.get("date") || start.slice(0, 10),
+      clock: initial.get("clock") || start.slice(11, 16),
+      asap: initial.get("asap") === "true",
+      minutes: Number(initial.get("minutes")) || length || 60,
+      preference: initial.get("preference") || "",
+    };
+  });
   const matchHeading = useRef(null);
   const requestHeading = useRef(null);
   useEffect(() => {
@@ -319,24 +345,30 @@ export function CustomerBooking({
       return;
     }
     setServiceError("");
-    const data = {
-      service_ids: values.getAll("service_ids").map(Number),
-      area_id: Number(values.get("area_id")),
-      starts_at: toInstant(values.get("start")),
-      ends_at: toInstant(values.get("end")),
-      job_description: values.get("job_description"),
-      quantity: Number(values.get("quantity")),
-      budget: values.get("budget") || null,
-      budget_unit: values.get("budget_unit"),
-      budget_scope: values.get("budget_scope"),
-      experience: Number(values.get("experience")),
-      preference: values.get("preference"),
-    };
+    let data;
+    try {
+      data = {
+        ...criteriaFor({
+          ...visit,
+          service_ids: values.getAll("service_ids").map(Number),
+          area_id: Number(values.get("area_id")),
+          job_description: values.get("job_description"),
+          budget: values.get("budget"),
+          budget_unit: values.get("budget_unit"),
+          budget_scope: values.get("budget_scope"),
+          experience: Number(values.get("experience")),
+          preference: visit.preference || "price",
+        }),
+        quantity: Number(values.get("quantity")),
+      };
+    } catch (e) {
+      setError(e.message);
+      return;
+    }
     const url = new URL(location.href);
     for (const name of [
       "area_id",
-      "start",
-      "end",
+      "minutes",
       "quantity",
       "budget",
       "budget_unit",
@@ -345,6 +377,9 @@ export function CustomerBooking({
       "preference",
     ])
       url.searchParams.set(name, values.get(name));
+    for (const name of ["start", "end"]) url.searchParams.delete(name);
+    for (const name of ["date", "clock", "asap"])
+      url.searchParams.set(name, visit[name] || "");
     url.searchParams.delete("service_ids");
     for (const sid of data.service_ids)
       url.searchParams.append("service_ids", sid);
@@ -357,33 +392,42 @@ export function CustomerBooking({
     try {
       setResults((await api.post("/matches", data)).data);
       setCriteria(data);
+      setAutoKey(values.get("preference") ? actionKey() : null);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
-  async function request() {
+  async function request(choice = selected, method = "manual") {
     setBusy(true);
     setError("");
     try {
       const { data } = await api.post("/bookings", {
         ...criteria,
-        option_id: selected.id,
-        offer_token: selected.offer_token || null,
-        action_key: selected.action_key,
+        duration_minutes: undefined,
+        starts_at: choice.starts_at,
+        ends_at: choice.ends_at,
+        option_id: choice.id,
+        offer_token: choice.offer_token || null,
+        action_key: choice.action_key,
+        method,
       });
-      setNotice(`Request #${data.id} sent. Waiting for the professional.`);
+      setNotice(
+        `Request #${data.id} · ${choice.professional} · ${method === "auto" ? preferences[criteria.preference] + " · " : ""}${data.status === "requested" ? "Waiting for the professional." : label(data.status)}`,
+      );
       setSelected(null);
       setResults(null);
       setVersion(version + 1);
     } catch (e) {
       const updated = e.response?.data?.detail?.offer;
-      if (updated) setSelected({ ...updated, action_key: actionKey() });
+      if (updated && method === "manual")
+        setSelected({ ...updated, action_key: actionKey() });
       else if (e.response?.status === 409) {
         setSelected(null);
         try {
           setResults((await api.post("/matches", criteria)).data);
+          if (autoKey) setAutoKey(actionKey());
         } catch {
           setResults(null);
         }
@@ -395,8 +439,12 @@ export function CustomerBooking({
   }
   return (
     <>
-      <section
-        className="panel"
+      <BookingChat
+        services={services}
+        areas={areas}
+        onBooked={() => setVersion((v) => v + 1)}
+      />
+      <Section
         id="appointment"
         aria-labelledby="appointment-title"
         tabIndex={-1}
@@ -412,7 +460,13 @@ export function CustomerBooking({
             </p>
           </div>
         </div>
-        <form onSubmit={find}>
+        <form
+          onSubmit={find}
+          onChange={() => {
+            setSelected(null);
+            setResults(null);
+          }}
+        >
           <fieldset
             aria-describedby={
               serviceError ? "appointment-service-error" : undefined
@@ -468,25 +522,12 @@ export function CustomerBooking({
             Describe the work
             <textarea name="job_description" required maxLength={3000} />
           </label>
-          <div className="form-row lg:grid-cols-3">
-            <label>
-              Start (IST)
-              <input
-                type="datetime-local"
-                name="start"
-                required
-                defaultValue={initial.get("start") || ""}
-              />
-            </label>
-            <label>
-              End (IST)
-              <input
-                type="datetime-local"
-                name="end"
-                required
-                defaultValue={initial.get("end") || ""}
-              />
-            </label>
+          <VisitSettings
+            values={visit}
+            manual
+            onEdit={(patch) => setVisit({ ...visit, ...patch })}
+          />
+          <div className="form-row">
             <label>
               Fixed service quantity
               <input
@@ -502,81 +543,36 @@ export function CustomerBooking({
           <details className="rounded-xl border border-line px-3">
             <summary>Budget, experience, and sorting</summary>
             <div className="form-row pb-3 lg:grid-cols-3">
-              <label>
-                Budget in INR (optional)
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  name="budget"
-                  defaultValue={initial.get("budget") || ""}
-                />
-              </label>
-              <label>
-                Budget unit
-                <select
-                  name="budget_unit"
-                  defaultValue={initial.get("budget_unit") || "total"}
-                >
-                  <option value="total">Total</option>
-                  <option value="hour">Per hour</option>
-                </select>
-              </label>
-              <label>
-                Budget covers
-                <select
-                  name="budget_scope"
-                  defaultValue={initial.get("budget_scope") || "whole_job"}
-                >
-                  <option value="whole_job">Whole job</option>
-                  <option value="labour">Labour only</option>
-                </select>
-              </label>
-              <label>
-                Minimum experience
-                <input
-                  type="number"
-                  name="experience"
-                  min="0"
-                  max="80"
-                  defaultValue={initial.get("experience") || 0}
-                />
-              </label>
-              <label>
-                Sort by
-                <select
-                  name="preference"
-                  defaultValue={initial.get("preference") || "price"}
-                >
-                  <option value="price">Lowest price</option>
-                  <option value="experience">Most experience</option>
-                </select>
-              </label>
+              <BookingCriteria values={Object.fromEntries(initial)} />
             </div>
           </details>
-          <button
+          <Button
             className="sm:justify-self-start"
             disabled={busy || !catalog.length}
           >
             <Search size={17} aria-hidden="true" />
             {busy && !selected ? "Searching…" : "Find available professionals"}
-          </button>
+          </Button>
         </form>
-        {(areaError || error) && (
-          <p role="alert" className="error">
-            {areaError || error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="notice">
-            {notice}
-          </p>
-        )}
+        <Alert error>{areaError || error}</Alert>
+        <Alert>{notice}</Alert>
         {results && (
           <>
             <h3 ref={matchHeading} tabIndex={-1}>
               Priced matches
             </h3>
+            {autoKey && results.priced_matches.length > 0 && !selected && (
+              <BookingSummary
+                {...{ services, areas, criteria, busy }}
+                row={results.priced_matches[0]}
+                send={() =>
+                  request(
+                    { ...results.priced_matches[0], action_key: autoKey },
+                    "auto",
+                  )
+                }
+              />
+            )}
             {!results.priced_matches.length && (
               <p>
                 No priced matches meet these criteria. Try a different time,
@@ -620,87 +616,30 @@ export function CustomerBooking({
               The time is confirmed after the required approvals, subject to
               availability.
             </p>
-            <button onClick={request} disabled={busy}>
+            <Button onClick={() => request()} disabled={busy}>
               {busy
                 ? "Sending…"
                 : selected.quote_reason
                   ? "Send estimate request"
                   : "Send booking request"}
               <ArrowRight size={16} aria-hidden="true" />
-            </button>{" "}
-            <button
+            </Button>{" "}
+            <Button
               className="quiet"
               disabled={busy}
               onClick={() => setSelected(null)}
             >
               Back to results
-            </button>
+            </Button>
           </section>
         )}
-      </section>
+      </Section>
       <BookingHistory
         role="customer"
         version={version}
         onReviewSaved={onReviewSaved}
       />
     </>
-  );
-}
-
-function Offer({ row, select, rating, openProfile }) {
-  return (
-    <article className="booking-fields">
-      <h4>
-        {row.professional} · {row.title}
-      </h4>
-      <PortfolioPhotos photos={row.portfolio} title={row.listing_title} />
-      {openProfile && (
-        <p>
-          <RatingSummary summary={rating ?? row.rating_summary} />{" "}
-          <button
-            className="quiet"
-            type="button"
-            onClick={() => openProfile(row.listing_id)}
-          >
-            View worker profile
-          </button>
-        </p>
-      )}
-      <p>
-        {row.experience} years of experience · {time(row.starts_at)} –{" "}
-        {time(row.ends_at)}
-      </p>
-      <p>
-        {row.total !== null
-          ? `₹${row.total}${row.amount_kind === "estimate" ? " estimated" : " total"}`
-          : "Price to be quoted"}
-        {row.kind === "hourly"
-          ? ` · ₹${row.amount}/hour`
-          : row.kind === "fixed"
-            ? ` · ₹${row.amount} × ${row.quantity}`
-            : ""}
-      </p>
-      {row.visit_fee && <p>Disclosed assessment fee ₹{row.visit_fee}</p>}
-      {row.included_scope && <p>Includes {row.included_scope}</p>}
-      {row.exclusions && <p>Excludes {row.exclusions}</p>}
-      {row.amount_kind === "estimate" && row.total !== null && (
-        <p>{estimateNotice}</p>
-      )}
-      {row.quote_reason === "incomparable_budget" && (
-        <p>
-          This price uses a different budget basis. Change your budget to
-          compare it.
-        </p>
-      )}
-      {row.quote_reason === "custom_quote" && (
-        <p>Budget eligibility is unknown until the professional responds.</p>
-      )}
-      {select && (
-        <button type="button" onClick={select}>
-          {row.quote_reason ? "Request estimate" : "Review appointment"}
-        </button>
-      )}
-    </article>
   );
 }
 
@@ -717,6 +656,15 @@ export function ProfessionalBooking({ listings }) {
       .catch((e) => setError(errorText(e)));
   useEffect(() => {
     refresh();
+    const update = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = setInterval(update, 15000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, []);
   async function change(data, id) {
     setBusy(true);
@@ -737,8 +685,7 @@ export function ProfessionalBooking({ listings }) {
   }
   return (
     <>
-      <section
-        className="panel"
+      <Section
         id="availability"
         tabIndex={-1}
         aria-labelledby="availability-title"
@@ -765,24 +712,11 @@ export function ProfessionalBooking({ listings }) {
           }}
         >
           <div className="form-row">
-            <label>
-              Opening start (IST)
-              <input
-                name="start"
-                type="datetime-local"
-                required
-                defaultValue={editing ? localInput(editing.starts_at) : ""}
-              />
-            </label>
-            <label>
-              Opening end (IST)
-              <input
-                name="end"
-                type="datetime-local"
-                required
-                defaultValue={editing ? localInput(editing.ends_at) : ""}
-              />
-            </label>
+            <AvailabilityPicker
+              opening
+              start={editing ? localInput(editing.starts_at) : ""}
+              end={editing ? localInput(editing.ends_at) : ""}
+            />
           </div>
           <fieldset>
             <legend>Skills for this opening</legend>
@@ -798,24 +732,20 @@ export function ProfessionalBooking({ listings }) {
               </label>
             ))}
           </fieldset>
-          <button disabled={busy || !listings.length}>
+          <Button disabled={busy || !listings.length}>
             {editing ? "Save and publish opening" : "Publish opening"}
-          </button>
+          </Button>
           {editing && (
-            <button
+            <Button
               type="button"
               className="quiet"
               onClick={() => setEditing(null)}
             >
               Cancel edit
-            </button>
+            </Button>
           )}
         </form>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        {error && <Alert error>{error}</Alert>}
         <h3>Published and paused openings</h3>
         {calendar.openings.map((window) => (
           <article className="booking-fields" key={window.id}>
@@ -829,14 +759,23 @@ export function ProfessionalBooking({ listings }) {
                 .map((item) => item.title)
                 .join(", ")}
             </p>
-            <button
-              className="quiet"
-              onClick={() => setEditing(window)}
-              disabled={busy}
-            >
+            {window.active && (
+              <p>
+                Free time ·{" "}
+                {window.free_slots.length
+                  ? window.free_slots
+                      .map(
+                        (slot) =>
+                          time(slot.starts_at) + " – " + time(slot.ends_at),
+                      )
+                      .join(" / ")
+                  : "No remaining time"}
+              </p>
+            )}
+            <Button quiet onClick={() => setEditing(window)} disabled={busy}>
               Edit opening
-            </button>{" "}
-            <button
+            </Button>{" "}
+            <Button
               className="quiet"
               onClick={() =>
                 change({ ...window, active: !window.active }, window.id)
@@ -844,7 +783,7 @@ export function ProfessionalBooking({ listings }) {
               disabled={busy}
             >
               {window.active ? "Pause" : "Resume"}
-            </button>
+            </Button>
           </article>
         ))}
         <h3>Reserved appointments</h3>
@@ -854,7 +793,7 @@ export function ProfessionalBooking({ listings }) {
             #{row.booking_id} · {time(row.starts_at)} – {time(row.ends_at)}
           </p>
         ))}
-      </section>
+      </Section>
       <BookingHistory
         role="professional"
         version={version}
@@ -912,25 +851,25 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
       {!rows.length && <p className="empty">No bookings on this page.</p>}
       <div className="flex flex-wrap gap-2">
         {rows.map((row) => (
-          <button
+          <Button
             className="quiet"
             key={row.id}
             onClick={() => setFocused(row.id)}
           >
             #{row.id} · {row.terms.listing_title} · {label(row.status)}
-          </button>
+          </Button>
         ))}
       </div>
       <nav aria-label="Booking pages">
         {offset > 0 && (
-          <button className="quiet" onClick={() => setOffset(offset - 25)}>
+          <Button className="quiet" onClick={() => setOffset(offset - 25)}>
             Previous bookings
-          </button>
+          </Button>
         )}
         {rows.length === 25 && (
-          <button className="quiet" onClick={() => setOffset(offset + 25)}>
+          <Button className="quiet" onClick={() => setOffset(offset + 25)}>
             Next bookings
-          </button>
+          </Button>
         )}
       </nav>
       {detail && (
@@ -959,11 +898,11 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
             Booking #{note.booking_id} · {label(note.kind)}{" "}
             {note.detail.reason ? `· ${label(note.detail.reason)}` : ""}
           </p>
-          <button className="quiet" onClick={() => setFocused(note.booking_id)}>
+          <Button className="quiet" onClick={() => setFocused(note.booking_id)}>
             View booking
-          </button>{" "}
+          </Button>{" "}
           {!note.read && (
-            <button
+            <Button
               className="quiet"
               onClick={async () => {
                 try {
@@ -975,26 +914,26 @@ function BookingHistory({ role, version, onChange, onReviewSaved }) {
               }}
             >
               Mark read
-            </button>
+            </Button>
           )}
         </article>
       ))}
       <nav aria-label="Notification pages">
         {noteOffset > 0 && (
-          <button
+          <Button
             className="quiet"
             onClick={() => setNoteOffset(noteOffset - 25)}
           >
             Previous notifications
-          </button>
+          </Button>
         )}
         {notifications.length === 25 && (
-          <button
+          <Button
             className="quiet"
             onClick={() => setNoteOffset(noteOffset + 25)}
           >
             Next notifications
-          </button>
+          </Button>
         )}
       </nav>
     </section>
@@ -1061,10 +1000,10 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
       <h3>
         Booking #{row.id} · {row.terms.listing_title}
       </h3>
-      <p className="tag" role="status" data-status={row.status}>
+      <Badge role="status" status={row.status}>
         {label(row.status)}
         {row.reason && ` · ${label(row.reason)}`}
-      </p>
+      </Badge>
       <p>
         {customer ? row.terms.professional : row.customer} ·{" "}
         {row.terms.location.locality}
@@ -1123,7 +1062,7 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
               basis.
             </label>
           )}
-          <button
+          <Button
             disabled={busy || blocked || (confirmBudget && !budget)}
             onClick={() =>
               send(`quotes/${proposal.revision}/approve`, {
@@ -1132,30 +1071,30 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
             }
           >
             Approve quote
-          </button>{" "}
-          <button
+          </Button>{" "}
+          <Button
             className="quiet"
             disabled={busy}
             onClick={() => send(`quotes/${proposal.revision}/reject`)}
           >
             Decline quote
-          </button>
+          </Button>
         </>
       )}
       {!customer && unconfirmed && (
         <>
           {row.status === "requested" && accepted && (
-            <button disabled={busy || blocked} onClick={() => send("accept")}>
+            <Button disabled={busy || blocked} onClick={() => send("accept")}>
               Accept at submitted price
-            </button>
+            </Button>
           )}{" "}
-          <button
+          <Button
             className="quiet"
             disabled={busy}
             onClick={() => send("decline")}
           >
             Decline request
-          </button>
+          </Button>
         </>
       )}
       {!customer &&
@@ -1192,7 +1131,7 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
             Work completed
             <textarea name="summary" required maxLength={3000} />
           </label>
-          <button disabled={busy}>Record completion</button>
+          <Button disabled={busy}>Record completion</Button>
         </form>
       )}
       {!customer && row.status === "confirmed" && !beforeStart && (
@@ -1209,19 +1148,15 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
         />
       )}
       {beforeStart && (unconfirmed || row.status === "confirmed") && (
-        <button
+        <Button
           className="quiet"
           disabled={busy}
           onClick={() => send("cancel")}
         >
           Cancel {unconfirmed ? "request" : "booking"}
-        </button>
+        </Button>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <Alert error>{error}</Alert>}
       {row.quotes.length > 0 && (
         <details>
           <summary>Price history</summary>
@@ -1357,22 +1292,22 @@ export function QuoteForm({ busy, onSubmit, visitFee, completion = false }) {
             </div>
           </fieldset>
         ))}
-        <button
+        <Button
           type="button"
           className="quiet"
           disabled={count >= 50}
           onClick={() => setCount(count + 1)}
         >
           Add line
-        </button>{" "}
+        </Button>{" "}
         {count > 1 && (
-          <button
+          <Button
             type="button"
             className="quiet"
             onClick={() => setCount(count - 1)}
           >
             Remove last line
-          </button>
+          </Button>
         )}
         <label>
           Price covers
@@ -1398,11 +1333,11 @@ export function QuoteForm({ busy, onSubmit, visitFee, completion = false }) {
             </select>
           </label>
         )}
-        <button disabled={busy}>
+        <Button disabled={busy}>
           {completion
             ? "Complete and propose final price"
             : "Send estimate for approval"}
-        </button>
+        </Button>
       </form>
     </details>
   );

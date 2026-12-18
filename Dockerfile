@@ -12,7 +12,8 @@ COPY pyproject.toml alembic.ini ./
 COPY locallink ./locallink
 COPY migrations ./migrations
 COPY --from=frontend /app/locallink/static ./locallink/static
-COPY scripts/start-demo.sh ./scripts/start-demo.sh
+COPY scripts/start-demo.sh scripts/seed_matching_bookings.py ./scripts/
+COPY docs/matching-demo.json ./docs/
 RUN python -m pip install --no-cache-dir . \
     && useradd --create-home locallink
 USER locallink

@@ -2,7 +2,11 @@
 
 import argparse
 import os
+import subprocess
+import sys
 import time
+from datetime import datetime, timedelta
+from datetime import time as midnight
 from getpass import getpass
 
 from sqlalchemy import select
@@ -48,10 +52,26 @@ def main():
             "admin",
             "expire-bookings",
             "booking-worker",
+            "matching-worker",
         ],
     )
     args = parser.parse_args()
     with Session(make_engine(Settings().database_url)) as db:
+        if args.command == "matching-worker":
+            from locallink.booking_api import IST
+
+            while True:
+                # A separate interpreter isolates historical fixture clocks from HTTP requests.
+                result = subprocess.run(
+                    [sys.executable, "-m", "scripts.seed_matching_bookings"]
+                )
+                current = datetime.now(IST)
+                tomorrow = datetime.combine(
+                    current.date() + timedelta(days=1), midnight.min, IST
+                )
+                time.sleep(
+                    900 if result.returncode else (tomorrow - current).total_seconds()
+                )
         if args.command == "seed":
             seed(db)
             return

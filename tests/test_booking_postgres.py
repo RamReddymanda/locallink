@@ -525,3 +525,60 @@ def test_expiry_worker_and_action_record_one_expiry(migrated_db):
         assert {note.recipient_id for note in notes} == {provider, customer}
         assert len(notes) == 2
         assert db.get(BookingReservation, booking_id) is None
+
+
+def test_rolling_demo_calendar(migrated_db, tmp_path):
+    from locallink.booking_api import IST
+    from locallink.manage import seed
+    from locallink.matching import utc
+    from scripts.seed_matching_bookings import seed as refresh
+
+    today = now().astimezone(IST).date()
+    with (
+        migrated_db() as connection,
+        Session(connection, join_transaction_mode="create_savepoint") as db,
+    ):
+        seed(db)
+
+        def run(day):
+            refresh(
+                db,
+                today=day,
+                directory=tmp_path,
+                fixture_secret="fictional-test-credential",
+            )
+            return list(db.scalars(select(Booking)))
+
+        first = run(today)
+        assert sorted(b.status for b in first) == [
+            "cancelled",
+            "completed",
+            "confirmed",
+            "confirmed",
+            "declined",
+            "requested",
+        ]
+        pro = db.scalar(select(User).where(User.email == "demo-p01@locallink.example"))
+
+        def openings():
+            return list(
+                db.scalars(
+                    select(AvailabilityWindow)
+                    .where(AvailabilityWindow.professional_id == pro.id)
+                    .order_by(AvailabilityWindow.starts_at)
+                )
+            )
+
+        windows = openings()
+        assert len(windows) == 30
+        windows[-1].active = False
+        db.commit()
+        assert len(run(today)) == 6
+        assert len(openings()) == 30 and not openings()[-1].active
+        assert len(run(today + timedelta(days=7))) == 11
+        assert [utc(w.starts_at).astimezone(IST).date() for w in openings()] == [
+            today + timedelta(days=i) for i in range(1, 38)
+        ]
+        assert not list(tmp_path.glob("*.csv"))
+        with pytest.raises(ValueError, match="Existing account differs"):
+            refresh(db, directory=tmp_path, fixture_secret="different-test-credential")

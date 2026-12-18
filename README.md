@@ -71,7 +71,9 @@ python -m locallink.manage seed-matching-demo
 python -m scripts.seed_matching_bookings
 ```
 
-The seed creates 30 calendar days of openings starting today and adds Demo North coverage to the Hanamkonda group. The booking script adds three fictional customers and six examples, including one historical opening and completed lesson. Existing fixtures are skipped on rerun. Use a fresh demo database and separate checkout to start a new schedule. Keep the generated login files under `.local/` private and retain them for repeat runs.
+The matching script fills the next 30 days from tomorrow in India, including split and weekend shifts. It prints the next Saturday and Sunday, adds five dated booking examples each weekend and keeps one completed lesson. It preserves existing closures and skips occupied slots. Keep both login files under `.local/` private and retain them for reruns.
+
+For automatic refresh on a dedicated local demo database, run `python -m locallink.manage matching-worker` alongside the server after catalog setup. It runs immediately and at midnight IST, retrying failures after 15 minutes. The demo Docker startup launches it automatically. Sleeping instances catch up on restart. Check logs for the Saturday date and any unavailable fixtures. Hosted matching passwords are derived separately per identity from the persistent offer key. No login files are written on the host. Changing that key requires a planned fixture credential migration. Identity mismatches roll back the matching refresh. Never run demo startup against a production database.
 
 To add fictional localities for a demo and process unanswered requests locally, run the following commands. Run the worker in its own terminal alongside Uvicorn.
 

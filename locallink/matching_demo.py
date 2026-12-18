@@ -1,6 +1,7 @@
 """Seed the fictional matching roster from a local checkout."""
 
 import csv
+import hmac
 import json
 import secrets
 from datetime import datetime, time, timedelta
@@ -29,28 +30,49 @@ WORK = {
 }
 
 
-def populate(db):
-    root = Path(__file__).resolve().parents[1]
-    data = json.loads((root / "docs/matching-demo.json").read_text())
-    path = root / ".local/matching-logins.csv"
+def credentials(path, rows, secret=None):
+    """Hosted fixtures use distinct reproducible passwords without writing files."""
+    if secret:
+        for row in rows:
+            row["Password"] = hmac.digest(
+                secret.encode(), ("matching-v1:" + row["Email"]).encode(), "sha256"
+            ).hex()
+        return rows
     path.parent.mkdir(exist_ok=True)
-    catalog_lock(db, exclusive=True)
     if not path.exists():
         with path.open("x", newline="", encoding="utf8") as file:
-            writer = csv.writer(file)
-            writer.writerow(["ID", "Name", "Primary service", "Email", "Password"])
-            for code, name, skill, *_ in data["profiles"]:
-                writer.writerow(
-                    [
-                        code,
-                        name,
-                        skill,
-                        f"demo-{code.lower()}@locallink.example",
-                        "Ll9-" + secrets.token_urlsafe(15),
-                    ]
-                )
+            writer = csv.DictWriter(file, fieldnames=[*rows[0], "Password"])
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({**row, "Password": "Ll9-" + secrets.token_urlsafe(15)})
     with path.open(encoding="utf8") as file:
-        credentials = {r["ID"]: r for r in csv.DictReader(file)}
+        saved = list(csv.DictReader(file))
+    if len(saved) != len(rows) or any(
+        original["Email"] != stored["Email"] for original, stored in zip(rows, saved)
+    ):
+        raise ValueError("Unexpected demo credential file")
+    return saved
+
+
+def populate(db, *, directory=None, today=None, secret=None):
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / "docs/matching-demo.json").read_text(encoding="utf8"))
+    path = (directory or root / ".local") / "matching-logins.csv"
+    catalog_lock(db, exclusive=True)
+    rows = credentials(
+        path,
+        [
+            {
+                "ID": code,
+                "Name": name,
+                "Primary service": skill,
+                "Email": f"demo-{code.lower()}@locallink.example",
+            }
+            for code, name, skill, *_ in data["profiles"]
+        ],
+        secret,
+    )
+    roster = {row["ID"]: row for row in rows}
     areas = {}
     for key, locality in {**data["areas"], "DN": "Demo North (fictional)"}.items():
         area = db.scalar(
@@ -64,15 +86,16 @@ def populate(db):
             db.flush()
         areas[key] = area.id
     services = {s.name: s for s in db.scalars(select(Service).where(Service.active))}
-    today = now().astimezone(IST).date()
+    today = today or now().astimezone(IST).date()
     created = windows = skills = 0
     for code, name, skill, years, amount, kind, scope, a, b, shift in data["profiles"]:
-        entry = credentials[code]
+        entry = roster[code]
         email = f"demo-{code.lower()}@locallink.example"
         if entry["Email"] != email:
             raise ValueError("Unexpected demo email")
         user = db.scalar(select(User).where(User.email == email))
-        if user:
+        existing = user is not None
+        if existing:
             if (
                 user.name != name
                 or user.roles != ["professional"]
@@ -81,16 +104,16 @@ def populate(db):
                 raise ValueError(
                     f"Existing account differs for {code}. No accounts changed."
                 )
-            continue
-        user = User(
-            name=name,
-            email=email,
-            password_hash=hash_password(entry["Password"]),
-            roles=["professional"],
-        )
-        db.add(user)
-        db.flush()
-        created += 1
+        else:
+            user = User(
+                name=name,
+                email=email,
+                password_hash=hash_password(entry["Password"]),
+                roles=["professional"],
+            )
+            db.add(user)
+            db.flush()
+            created += 1
         places = [areas[a], areas[b]]
         if a == "HN":
             places.append(areas["DN"])
@@ -100,6 +123,16 @@ def populate(db):
             (skill, years, amount, kind, scope),
             *extra,
         ]:
+            if existing:
+                listing = db.scalars(
+                    select(Listing).where(
+                        Listing.owner_id == user.id,
+                        Listing.title == f"{title} - {name}",
+                    )
+                ).one_or_none()
+                if listing and listing.status == "approved" and listing.active:
+                    ids.append(listing.id)
+                continue
             service = services[title]
             work = WORK[title]
             draft = ListingInput(
@@ -131,7 +164,20 @@ def populate(db):
             listing_terms(db, listing, draft)
             ids.append(listing.id)
             skills += 1
-        for offset in range(30):
+        if not ids:
+            continue
+        # Include disabled windows so a refresh never undoes a manual closure.
+        occupied = [
+            (utc(left), utc(right))
+            for left, right in db.execute(
+                select(AvailabilityWindow.starts_at, AvailabilityWindow.ends_at).where(
+                    AvailabilityWindow.professional_id == user.id,
+                    AvailabilityWindow.ends_at
+                    > utc(datetime.combine(today, time.min, IST)),
+                )
+            )
+        ]
+        for offset in range(1, 31):
             day = today + timedelta(days=offset)
             if shift == "weekend" and day.weekday() < 5:
                 continue
@@ -140,7 +186,7 @@ def populate(db):
                     utc(datetime.combine(day, time.fromisoformat(value), IST))
                     for value in block.split("-")
                 ]
-                if end <= now():
+                if any(left < end and start < right for left, right in occupied):
                     continue
                 opening = AvailabilityWindow(
                     professional_id=user.id, starts_at=start, ends_at=end
@@ -154,3 +200,4 @@ def populate(db):
                 windows += 1
     db.commit()
     print(f"Added {created} professionals, {skills} listings, {windows} openings")
+    return roster

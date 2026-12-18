@@ -1,6 +1,6 @@
-"""Local-only fixtures. Run from the checkout with python -m scripts.seed_matching_bookings."""
+"""Dedicated demo fixtures. Run from the checkout with python -m scripts.seed_matching_bookings."""
 
-import csv
+import os
 import secrets
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -27,28 +27,23 @@ from locallink.bookings import (
 from locallink.config import Settings
 from locallink.db import make_engine
 from locallink.matching import Criteria, now, search, utc
+from locallink.matching_demo import credentials, populate
 from locallink.models import Listing, User
 from locallink.security import hash_password, password_matches
 
 
-def seed(db):
-    root = Path(".local")
-    path = root / "matching-customers.csv"
-    today = now().astimezone(IST).date()
-    if not path.exists():
-        with path.open("x", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["Name", "Email", "Password"])
-            for i in range(1, 4):
-                w.writerow(
-                    [
-                        f"Demo Customer {i}",
-                        f"matching-{i}@locallink.example",
-                        "Ll9-" + secrets.token_urlsafe(15),
-                    ]
-                )
-    with path.open() as f:
-        customers = list(csv.DictReader(f))
+def seed(db, *, today=None, directory=None, fixture_secret=None):
+    root = directory or Path(__file__).resolve().parents[1] / ".local"
+    today = today or now().astimezone(IST).date()
+    roster = populate(db, directory=root, today=today, secret=fixture_secret)
+    customers = credentials(
+        root / "matching-customers.csv",
+        [
+            {"Name": f"Demo Customer {i}", "Email": f"matching-{i}@locallink.example"}
+            for i in range(1, 4)
+        ],
+        fixture_secret,
+    )
     ids = []
     for i, row in enumerate(customers, 1):
         email = f"matching-{i}@locallink.example"
@@ -72,10 +67,7 @@ def seed(db):
     db.commit()
     sat = today + timedelta(days=(5 - today.weekday()) % 7 or 7)
     secret = secrets.token_hex(32)
-    with (root / "matching-logins.csv").open() as f:
-        roster = {r["ID"]: r for r in csv.DictReader(f)}
-    if len(roster) != 40:
-        raise ValueError("Missing roster")
+    print(f"Demo Saturday (IST): {sat}, Sunday: {sat + timedelta(days=1)}")
     for i, (code, day, start, end, status, place) in enumerate(
         [
             ("P01", sat, 10, 11, "confirmed", "Hanamkonda"),
@@ -96,6 +88,8 @@ def seed(db):
             select(Listing).where(Listing.owner_id == pro.id, Listing.title == title)
         ).one()
         marker = "Fictional demo " + code + " · " + row["Primary service"]
+        left, right = [utc(datetime.combine(day, time(h), IST)) for h in (start, end)]
+        historical = status == "completed"
         existing = next(
             (
                 b
@@ -106,14 +100,13 @@ def seed(db):
                     )
                 )
                 if b.terms["job_description"] == marker
+                and (historical or utc(b.starts_at) == left)
             ),
             None,
         )
         if existing:
             print(code, existing.id, existing.status)
             continue
-        left, right = [utc(datetime.combine(day, time(h), IST)) for h in (start, end)]
-        historical = status == "completed"
         if historical:
             w = AvailabilityWindow(
                 professional_id=pro.id, starts_at=left, ends_at=right
@@ -136,11 +129,17 @@ def seed(db):
                 job_description=marker,
             )
             offer = next(
-                x
-                for x in search(db, criteria, secret)["priced_matches"]
-                if x["listing_id"] == listing.id
+                (
+                    x
+                    for x in search(db, criteria, secret)["priced_matches"]
+                    if x["listing_id"] == listing.id
+                ),
+                None,
             )
-            key = "matching-demo-" + code
+            if offer is None:
+                print(code, "unavailable, leaving existing schedule intact")
+                continue
+            key = f"matching-demo-{code}-{day}"
             result = create_booking(
                 db,
                 customer,
@@ -151,7 +150,7 @@ def seed(db):
                     action_key=key,
                 ),
                 secret,
-                24,
+                24 * 9,
             )
             bid = result["id"]
             if status in ("confirmed", "completed"):
@@ -186,4 +185,17 @@ if __name__ == "__main__":
         make_engine(Settings().database_url).begin() as connection,
         Session(connection, join_transaction_mode="create_savepoint") as db,
     ):
-        seed(db)
+        secret = (
+            os.environ.get("OFFER_SIGNING_KEY")
+            if os.environ.get("HOSTED_MATCHING_DEMO") == "1"
+            else None
+        )
+        if os.environ.get("HOSTED_MATCHING_DEMO") == "1" and (
+            not secret or len(secret) < 12
+        ):
+            raise SystemExit("Hosted demo secret missing")
+        if secret:
+            from locallink.demo import demo_passwords, seed_public_demo
+
+            seed_public_demo(db, demo_passwords(os.environ))
+        seed(db, fixture_secret=secret)

@@ -14,3 +14,6 @@ locallink/static/workspace/
 **/__pycache__/
 !scripts/
 !scripts/start-demo.sh
+!scripts/seed_matching_bookings.py
+!docs/
+!docs/matching-demo.json

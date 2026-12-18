@@ -61,7 +61,7 @@ def test_public_demo_can_be_reseeded_and_booked(app, monkeypatch):
         ]
         assert db.scalar(select(func.count(Review.id))) == 1
         assert db.scalar(select(func.count(PriceOption.id))) == 2
-        assert 13 <= db.scalar(select(func.count(AvailabilityWindow.id))) <= 14
+        assert 30 <= db.scalar(select(func.count(AvailabilityWindow.id))) <= 31
         area = db.scalar(
             select(ServiceArea).where(ServiceArea.locality == DEMO_LOCALITY)
         )

@@ -147,7 +147,7 @@ def seed_tutoring_openings(db, professional_id, listing_id):
             )
         )
     }
-    for offset in range(14):
+    for offset in range(31):
         day = first_day + timedelta(days=offset)
         starts_at = utc(datetime.combine(day, time(9), IST))
         ends_at = utc(datetime.combine(day, time(17), IST))

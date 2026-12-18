@@ -1,6 +1,6 @@
 # DATA-01 · Fictional matching demo design
 
-[The profile manifest](matching-demo.json) defines 40 fictional people and 42 independently approved, active listings for the planned seed. It contains no credentials. Use the stable ID as the fixture identity even if a name changes. Each row follows the manifest's columns. Additional listings use owner ID, service, years, INR, kind and scope and inherit both localities and the owner's shift.
+[The profile manifest](matching-demo.json) defines 40 fictional people and 42 independently approved, active listings for the matching seed. It contains no credentials. Use the stable ID as the fixture identity even if a name changes. Each row follows the manifest's columns. Additional listings use owner ID, service, years, INR, kind and scope and inherit both localities and the owner's shift.
 
 | Primary service | People | Price in INR | One unit includes |
 |---|---:|---:|---|
@@ -16,7 +16,7 @@ Use 30 consecutive days beginning tomorrow in Asia/Kolkata. Repeat each shift da
 
 ## Expected results on demo Saturday
 
-Use Hanamkonda, one unit and labour-only totals for repairs. These are design expectations for a future seed. The independent acceptance fixtures in [requirements](requirements.md) still apply.
+Use Hanamkonda, one unit and labour-only totals for repairs. Use the next Saturday strictly after today in India, as printed by the refresh command. Check the results before booking since extra reservations affect availability. The independent acceptance fixtures in [requirements](requirements.md) still apply.
 
 | Request | Expected result |
 |---|---|

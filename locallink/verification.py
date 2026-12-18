@@ -1,6 +1,7 @@
 """Database-backed limits and mailbox proof shared by both portals."""
 
 import json
+import logging
 import secrets
 import time
 from http.client import HTTPException as TransportError
@@ -13,6 +14,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from locallink.models import AuthLimit, EmailChallenge
 from locallink.security import token_hash
+
+logger = logging.getLogger(__name__)
 
 
 def insert(db, model):
@@ -47,6 +50,7 @@ def send_code(settings, email, code):
     sender = (settings.brevo_sender_email or "").strip()
     key = settings.brevo_api_key
     if not sender or not key or not key.get_secret_value().strip():
+        logger.warning("Brevo delivery unavailable: sender or API key missing")
         raise HTTPException(
             503, "Email verification is unavailable. Please contact support."
         )
@@ -71,10 +75,12 @@ def send_code(settings, email, code):
                 "Accept": "application/json",
             },
         )
-        if connection.getresponse().status == 201:
+        status = connection.getresponse().status
+        if status == 201:
             return
-    except (OSError, TransportError, ValueError):
-        pass
+        logger.warning("Brevo rejected verification email: HTTP %s", status)
+    except (OSError, TransportError, ValueError) as exc:
+        logger.warning("Brevo request failed: %s", type(exc).__name__)
     finally:
         connection.close()
     raise HTTPException(503, "Could not send a code. Please try again later.")

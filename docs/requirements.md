@@ -53,6 +53,10 @@ Use a stable ordering for any remaining ties. An experience threshold filters re
 
 **MAT-06.** Show why each eligible professional matches. If nobody qualifies, explain the relevant constraint and let the customer change it. Apply budget, time and experience changes only with the customer's instruction.
 
+**MAT-07.** Offer device location with permission and an editable service locality. Keep phone coordinates on the device. When the locality is mapped, default manual search to nearest work area. Rank eligible results by approximate distance between locality centres, then use price ordering for ties. Put unknown distances last. A work base is a professional-selected covered locality, independent of their current position. Preserve explicit ranking preferences.
+
+**BKG-ADDR.** Require a street address for each new visit across manual, Auto-match and chat requests. Show it to the customer and, only while the booking is confirmed, to the assigned professional. Keep it out of discovery, matching, job descriptions, URLs and notifications.
+
 ## 5. Booking paths
 
 | ID | Path | Customer experience |

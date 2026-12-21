@@ -95,6 +95,7 @@ def test_cross_skill_calendar_and_customer_paths(scenario):
                     **repair,
                     **key(),
                     "method": method,
+                    "visit_address": "12 Fictional Lane",
                     "option_id": prior["id"],
                     "offer_token": prior["offer_token"],
                 },

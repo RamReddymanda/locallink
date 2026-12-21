@@ -189,6 +189,7 @@ def test_simultaneous_identical_submissions_create_one_request(migrated_db):
         offer = search(db, criteria, "fixture")["priced_matches"][0]
         submission = Submission(
             **criteria.model_dump(),
+            visit_address="12 Fictional Lane",
             option_id=offer["id"],
             offer_token=offer["offer_token"],
             action_key=uuid4().hex,
@@ -221,6 +222,7 @@ def test_simultaneous_review_submissions_create_one_review(migrated_db):
             customer,
             Submission(
                 **criteria.model_dump(),
+                visit_address="12 Fictional Lane",
                 option_id=offer["id"],
                 offer_token=offer["offer_token"],
                 action_key=uuid4().hex,
@@ -272,6 +274,7 @@ def test_atomic_competing_acceptances_across_skills(migrated_db, quote_count):
                     actor,
                     Submission(
                         **criteria.model_dump(),
+                        visit_address="12 Fictional Lane",
                         option_id=offer["id"],
                         offer_token=offer["offer_token"],
                         action_key=uuid4().hex,
@@ -341,6 +344,7 @@ def test_database_constraint_rejects_overlaps_and_allows_adjacency(migrated_db):
                     actor,
                     Submission(
                         **criteria.model_dump(),
+                        visit_address="12 Fictional Lane",
                         option_id=offer["id"],
                         offer_token=offer["offer_token"],
                         action_key=uuid4().hex,
@@ -395,6 +399,7 @@ def test_eligibility_change_racing_confirmation(migrated_db, remove):
             customer,
             Submission(
                 **criteria.model_dump(),
+                visit_address="12 Fictional Lane",
                 option_id=option["id"],
                 offer_token=option["offer_token"],
                 action_key=uuid4().hex,
@@ -475,6 +480,7 @@ def test_expiry_worker_and_action_record_one_expiry(migrated_db):
             customer,
             Submission(
                 **criteria.model_dump(),
+                visit_address="12 Fictional Lane",
                 option_id=option["id"],
                 offer_token=option["offer_token"],
                 action_key=uuid4().hex,

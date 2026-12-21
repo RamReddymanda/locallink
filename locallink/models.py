@@ -73,6 +73,7 @@ class Listing(Base):
     title: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text)
     experience: Mapped[int] = mapped_column(Integer)
+    base_area_id: Mapped[int | None] = mapped_column(ForeignKey("service_areas.id"))
     area: Mapped[str] = mapped_column(String(120))
     price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     unit: Mapped[str | None] = mapped_column(String(20))

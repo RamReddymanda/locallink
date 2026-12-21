@@ -3,6 +3,7 @@ import React from "react";
 import { ProfessionalCard } from "./ProfessionalCard";
 export const preferences = {
   price: "Lowest price",
+  nearest: "Nearest work area",
   experience: "Most experience",
   earliest: "Earliest opening",
 };
@@ -13,6 +14,8 @@ export function BookingSummary({
   areas,
   busy,
   send,
+  addressField,
+  invalidAddress,
   chat = false,
 }) {
   return (
@@ -45,11 +48,16 @@ export function BookingSummary({
           : "Inclusions unspecified. Check materials with the professional."}
       </p>
       <p>
-        {row.professional} ranks first for{" "}
-        {preferences[criteria.preference].toLowerCase()} among available priced
-        matches. Confirmation requires their acceptance.
+        {criteria.preference === "nearest" && row.distance_km == null
+          ? "Work area distances unavailable. Showing the first price-ranked match."
+          : row.professional +
+            " ranks first for " +
+            preferences[criteria.preference].toLowerCase() +
+            " among available priced matches."}{" "}
+        Confirmation requires their acceptance.
       </p>
-      <Button type="button" disabled={busy} onClick={send}>
+      {addressField}
+      <Button type="button" disabled={busy || invalidAddress} onClick={send}>
         {busy
           ? "Sending…"
           : chat

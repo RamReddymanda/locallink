@@ -98,6 +98,7 @@ class Booking(Base):
     professional_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id"), index=True)
     area_id: Mapped[int] = mapped_column(ForeignKey("service_areas.id"), index=True)
+    visit_address: Mapped[str | None] = mapped_column(String(300))
     option_id: Mapped[int] = mapped_column(ForeignKey("price_options.id"))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

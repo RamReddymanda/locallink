@@ -18,6 +18,7 @@ from locallink.booking_models import (
     PriceOption,
     ServiceArea,
 )
+from locallink.locations import centre, distance_km
 from locallink.models import Category, Listing, Service, User
 
 Money = Decimal
@@ -62,7 +63,7 @@ class Criteria(Interval):
     budget_unit: Literal["hour", "total"] = "total"
     budget_scope: Literal["labour", "whole_job"] = "whole_job"
     experience: int = Field(default=0, ge=0, le=80)
-    preference: Literal["price", "experience", "earliest"] = "price"
+    preference: Literal["price", "experience", "earliest", "nearest"] = "price"
 
     def validate_search(self, db):
         area = db.get(ServiceArea, self.area_id)
@@ -177,6 +178,12 @@ def offer(db, listing, option, criteria):
         reason = "incomparable_budget"
     return {
         **terms,
+        "distance_km": distance_km(
+            centre(db.get(ServiceArea, criteria.area_id)),
+            centre(db.get(ServiceArea, listing.base_area_id))
+            if listing.base_area_id
+            else None,
+        ),
         "listing_id": listing.id,
         "listing_title": listing.title,
         "professional": db.get(User, listing.owner_id).name,
@@ -315,6 +322,12 @@ def search(
         if not has_option:
             blocked.add("none")
 
+    def proximity(row):
+        if criteria.preference != "nearest":
+            return ()
+        distance = row["distance_km"]
+        return (distance is None, distance)
+
     def rank(row):
         price = Decimal(
             row["amount"]
@@ -328,12 +341,25 @@ def search(
             else (scope, price, -row["experience"])
         )
         first = (row["starts_at"],) if criteria.preference == "earliest" else ()
-        return (*first, *order, row["starts_at"], row["listing_id"], row["id"])
+        return (
+            *proximity(row),
+            *first,
+            *order,
+            row["starts_at"],
+            row["listing_id"],
+            row["id"],
+        )
 
     results = {
         "priced_matches": sorted(priced, key=rank),
         "quote_required": sorted(
-            quotes, key=lambda row: (-row["experience"], row["listing_id"], row["id"])
+            quotes,
+            key=lambda row: (
+                *proximity(row),
+                -row["experience"],
+                row["listing_id"],
+                row["id"],
+            ),
         ),
     }
 

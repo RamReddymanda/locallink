@@ -2,7 +2,12 @@ import React from "react";
 import { Input, Select } from "../ui";
 import { preferences } from "./BookingSummary";
 
-export function VisitSettings({ values, onEdit, manual = false }) {
+export function VisitSettings({
+  values,
+  onEdit,
+  manual = false,
+  nearby = false,
+}) {
   const { asap, date, clock, minutes, preference, flexible, until, endDate } =
     values;
   return (
@@ -115,10 +120,13 @@ export function VisitSettings({ values, onEdit, manual = false }) {
         >
           <option value="" disabled={!manual}>
             {manual
-              ? "Manual search · lowest price first"
+              ? nearby
+                ? "Manual search · nearest work area first"
+                : "Manual search · lowest price first"
               : "Choose preference"}
           </option>
           {Object.entries(preferences)
+            .filter(([id]) => id !== "nearest" || nearby)
             .filter(([id]) => asap || flexible || id !== "earliest")
             .map(([id, name]) => (
               <option key={id} value={id}>

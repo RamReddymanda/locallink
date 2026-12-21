@@ -40,6 +40,7 @@ from locallink.bookings import (
     end_request,
     expire_bookings,
 )
+from locallink.locations import centre
 from locallink.matching import Criteria, Interval, free_intervals, now, search, utc
 from locallink.models import Listing, User
 from locallink.portfolio import portfolio_ids
@@ -77,6 +78,7 @@ def area_data(area):
         "id": area.id,
         "city": area.city,
         "locality": area.locality,
+        "centre": centre(area),
         "timezone": area.timezone,
         "active": area.active,
     }

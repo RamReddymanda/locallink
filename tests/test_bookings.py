@@ -119,6 +119,7 @@ def submit_request(client, criteria, kind):
     )
     payload = {
         **criteria,
+        "visit_address": "12 Fictional Lane",
         "option_id": option["id"],
         "offer_token": option.get("offer_token"),
         **key(),
@@ -286,6 +287,7 @@ def test_old_search_offer_cannot_create_a_booking(scenario, change):
         "/bookings",
         {
             **criteria,
+            "visit_address": "12 Fictional Lane",
             "option_id": old_offer["id"],
             "offer_token": old_offer["offer_token"],
             **key(),
@@ -692,3 +694,25 @@ def test_cancelled_booking_cannot_be_reviewed(scenario):
         ).status_code
         == 409
     )
+
+
+def test_visit_address_required_and_private_until_confirmed(scenario):
+    _, client, provider, _, _, _, _, _, criteria, _ = scenario
+    offer = ok(post(client, "/matches", criteria))["priced_matches"][0]
+    payload = {
+        **criteria,
+        **key(),
+        "option_id": offer["id"],
+        "offer_token": offer["offer_token"],
+    }
+    for extra in ({}, {"visit_address": "   abc       "}, {"visit_address": "x" * 301}):
+        ok(post(client, "/bookings", {**payload, **extra}), 422)
+    address = "12 Fictional Lane"
+    request = ok(post(client, "/bookings", {**payload, "visit_address": address}), 201)
+    assert request["visit_address"] == address
+    path = f"/bookings/{request['id']}"
+    login(client, provider)
+    assert address not in client.get("/api" + path).text
+    assert address not in client.get("/api/bookings").text
+    assert ok(post(client, path + "/accept", key()))["visit_address"] == address
+    assert ok(client.get("/api" + path))["visit_address"] == address

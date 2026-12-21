@@ -145,6 +145,7 @@ def seed(db, *, today=None, directory=None, fixture_secret=None):
                 customer,
                 Submission(
                     **criteria.model_dump(),
+                    visit_address="12 Fictional Demo Street",
                     option_id=offer["id"],
                     offer_token=offer["offer_token"],
                     action_key=key,

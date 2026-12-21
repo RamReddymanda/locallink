@@ -108,8 +108,8 @@ def test_acceptance_matching_fixtures(
 ):
     application, _ = app
     with Session(application.state.engine) as db:
-        area = ServiceArea(locality="Fictional matching locality")
-        other = ServiceArea(locality="Different fictional locality")
+        area = ServiceArea(locality="Hanamkonda")
+        other = ServiceArea(locality="Kazipet")
         service = db.scalar(select(Service).order_by(Service.id))
         db.add_all([area, other])
         db.flush()
@@ -127,6 +127,11 @@ def test_acceptance_matching_fixtures(
                 owner_id=user.id,
                 category_id=service.category_id,
                 title=name,
+                base_area_id=area.id
+                if name in ("Kiran", "Manoj")
+                else other.id
+                if name == "Dev"
+                else None,
                 description="Fictional demo work",
                 experience=years,
                 area="Warangal",
@@ -181,6 +186,16 @@ def test_acceptance_matching_fixtures(
             db, criteria.model_copy(update={"preference": "experience"}), "fixture"
         )
         assert experienced_results["priced_matches"][0]["professional"] == experienced
+        if cheapest == "Dev":
+            db.add(
+                ListingServiceArea(listing_id=prices[0]["listing_id"], area_id=other.id)
+            )
+            db.flush()
+            near = search(
+                db, criteria.model_copy(update={"preference": "nearest"}), "fixture"
+            )["priced_matches"]
+            assert [r["professional"] for r in near] == ["Kiran", "Dev"]
+            assert near[0]["distance_km"] == 0 and 5 < near[1]["distance_km"] < 8
         if cap == 600 and unit == "hour":
             assert "Ram" in {row["professional"] for row in prices}
         if cap == 500:

@@ -121,6 +121,7 @@ class ListingInput(Input):
     price_options: list[PriceInput] | None = Field(
         default=None, min_length=1, max_length=50
     )
+    base_area_id: int | None = None
     service_area_ids: list[int] | None = Field(default=None, max_length=100)
     details: str = Field(default="", max_length=3000)
     service_ids: list[int] = Field(default_factory=list, max_length=20)
@@ -397,7 +398,9 @@ def submit(
         valid_service(db, service_id, data.category_id)
     listing = Listing(
         owner_id=user.id,
-        **data.model_dump(exclude={"price_options", "service_area_ids"}),
+        **data.model_dump(
+            exclude={"price_options", "service_area_ids", "base_area_id"}
+        ),
     )
     db.add(listing)
     db.flush()
@@ -414,6 +417,7 @@ def listing_data(listing, db, private=False, photos=None):
         "description": listing.description,
         "experience": listing.experience,
         "area": listing.area,
+        "base_area_id": listing.base_area_id,
         "price": str(listing.price) if listing.price is not None else None,
         "unit": listing.unit,
         "details": listing.details,
@@ -523,7 +527,7 @@ def correct_listing(
     for service_id in data.service_ids:
         valid_service(db, service_id, data.category_id)
     for key, value in data.model_dump(
-        exclude={"price_options", "service_area_ids"}
+        exclude={"price_options", "service_area_ids", "base_area_id"}
     ).items():
         setattr(listing, key, value)
     listing_terms(db, listing, data)

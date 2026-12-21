@@ -99,6 +99,7 @@ def test_public_demo_can_be_reseeded_and_booked(app, monkeypatch):
         "/api/bookings",
         json={
             **criteria,
+            "visit_address": "12 Fictional Lane",
             "option_id": match["id"],
             "offer_token": match["offer_token"],
             "action_key": str(uuid4()),

@@ -347,6 +347,12 @@ function VisitOverview({ row, customer, accepted, proposal, blocked }) {
         </p>
       </div>
       <div className="job-note">
+        {row.visit_address && (
+          <p className="break-words">
+            <strong>Visit address</strong> · {row.visit_address},{" "}
+            {terms.location.locality}, {terms.location.city}
+          </p>
+        )}
         <h3>Job description</h3>
         <p>{terms.job_description}</p>
       </div>

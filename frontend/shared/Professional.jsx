@@ -104,6 +104,7 @@ function SkillForm({ listing, catalog, saved }) {
       ...values,
       area: values.area.trim() || "Warangal",
       service_area_ids: areaIds,
+      base_area_id: Number(values.base_area_id) || null,
       category_id: Number(categoryId),
       experience: Number(values.experience),
       service_ids: new FormData(form).getAll("service_ids").map(Number),
@@ -247,6 +248,23 @@ function SkillForm({ listing, catalog, saved }) {
           setPrices={setPrices}
           services={category?.services ?? []}
         />
+        <label>
+          Usual work base for nearby searches
+          <select
+            name="base_area_id"
+            key={areas.length}
+            defaultValue={listing?.base_area_id || ""}
+          >
+            <option value="">Select a covered locality (optional)</option>
+            {areas
+              .filter((a) => areaIds.includes(a.id) && a.centre)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.locality}
+                </option>
+              ))}
+          </select>
+        </label>
         <label>
           What is included and other service details
           <textarea

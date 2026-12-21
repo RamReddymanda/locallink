@@ -19,6 +19,8 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { Guard, useAccount } from "../shared/App";
+import { Locate, localKm, Distance } from "../shared/VisitLocation";
+import { useAreas } from "../shared/bookingUtils";
 import { api } from "../shared/api";
 import { Skeleton, Choice } from "../shared/Shell";
 import { RatingSummary, WorkerProfile } from "../shared/Reviews";
@@ -133,6 +135,8 @@ export default function Customer() {
 }
 function Profile({ listings }) {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const areaId = Number(params.get("area_id"));
   const listing = listings?.find((l) => String(l.id) === id);
   return (
     <>
@@ -142,7 +146,11 @@ function Profile({ listings }) {
             <Link
               key={service.id}
               className="cta"
-              to={"/book/appointment?service_ids=" + service.id}
+              to={
+                "/book/appointment?service_ids=" +
+                service.id +
+                (areaId ? "&area_id=" + areaId : "")
+              }
             >
               Check availability · {service.name}
             </Link>
@@ -162,6 +170,11 @@ function Discover({ catalog, listings, loading }) {
   const filters = Object.fromEntries(params),
     filter = filters.q || "",
     shown = home ? 3 : Number(filters.limit) || 6;
+  const { areas } = useAreas();
+  const selectedArea = areas.find((a) => a.locality === filters.locality);
+  const distances = new Map(
+    areas.map((a) => [a.id, localKm(selectedArea?.centre, a.centre)]),
+  );
   const [sheet, show] = useState(false);
   function refine(field, value) {
     const next = new URLSearchParams(params);
@@ -172,7 +185,10 @@ function Discover({ catalog, listings, loading }) {
   }
   const updateFilter = (value) => refine("q", value);
   const localities = [
-    ...new Set(listings.flatMap((l) => l.localities || [])),
+    ...new Set([
+      ...areas.map((a) => a.locality),
+      ...listings.flatMap((l) => l.localities || []),
+    ]),
   ].sort();
   const terms = filter.toLowerCase().trim().split(/\s+/);
   const visibleListings = listings.filter((l) => {
@@ -198,6 +214,12 @@ function Discover({ catalog, listings, loading }) {
       l.experience >= Number(filters.years || 0)
     );
   });
+  if (selectedArea?.centre && !filters.order)
+    visibleListings.sort(
+      (a, b) =>
+        (distances.get(a.base_area_id) ?? Infinity) -
+        (distances.get(b.base_area_id) ?? Infinity),
+    );
   if (filters.order === "experience")
     visibleListings.sort((a, b) => b.experience - a.experience);
   if (filters.order === "rating")
@@ -264,7 +286,9 @@ function Discover({ catalog, listings, loading }) {
             value={filters.order || ""}
             onChange={(e) => refine("order", e.target.value)}
           >
-            <option value="">Default order</option>
+            <option value="">
+              {selectedArea?.centre ? "Nearest work area" : "Default order"}
+            </option>
             <option value="rating">Highest rated</option>
             <option value="experience">Most experience</option>
           </select>
@@ -345,6 +369,22 @@ function Discover({ catalog, listings, loading }) {
         </>
       ) : (
         <>
+          <Locate
+            key={filters.locality || ""}
+            areas={areas}
+            onPick={(id) =>
+              refine("locality", areas.find((a) => a.id === id).locality)
+            }
+          />
+          {selectedArea && (
+            <p className="text-sm">
+              Serving {selectedArea.locality}.{" "}
+              {selectedArea.centre && !filters.order
+                ? "Nearest known work areas first. "
+                : ""}
+              Check availability for your visit time.
+            </p>
+          )}
           {category && <h2 className="capitalize">{category.name}</h2>}
           <div className="flex items-center gap-2">
             <label className="relative block flex-1 min-w-0">
@@ -440,6 +480,9 @@ function Discover({ catalog, listings, loading }) {
               </div>
               <PortfolioPhotos photos={item.portfolio} title={item.title} />
               <h3>{item.title}</h3>
+              <Distance
+                row={{ distance_km: distances.get(item.base_area_id) }}
+              />
               <p className="text-sm text-muted">
                 {item.experience} years of experience ·{" "}
                 {item.localities?.join(", ") || item.area}
@@ -452,7 +495,14 @@ function Discover({ catalog, listings, loading }) {
                       (item.price_options[0].kind === "hourly" ? " / hour" : "")
                     : "Custom quote"}
                 </strong>
-                <Link className="nav-link" to={"/professionals/" + item.id}>
+                <Link
+                  className="nav-link"
+                  to={
+                    "/professionals/" +
+                    item.id +
+                    (selectedArea ? "?area_id=" + selectedArea.id : "")
+                  }
+                >
                   View profile <ArrowRight size={16} />
                 </Link>
               </div>

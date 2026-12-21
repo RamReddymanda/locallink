@@ -14,6 +14,7 @@ import {
   MapPin,
   ArrowRight,
 } from "lucide-react";
+import { Address, Locate, validAddress, Distance } from "./VisitLocation";
 import { VisitSettings } from "./components/booking/VisitSettings";
 import { BookingCriteria } from "./components/booking/BookingCriteria";
 import { preferences } from "./components/booking/BookingSummary";
@@ -23,7 +24,17 @@ import { api } from "./api";
 import { approvesOffer, interpret, nextQuestion, criteriaFor } from "./chat";
 import "./chat.css";
 
-function Match({ proposal, services, areas, busy, editing, submit, te }) {
+function Match({
+  address,
+  setAddress,
+  proposal,
+  services,
+  areas,
+  busy,
+  editing,
+  submit,
+  te,
+}) {
   const { row, criteria: c } = proposal;
   const service = services.find((s) => s.id === c.service_ids[0])?.name;
   const minutes = (Date.parse(c.ends_at) - Date.parse(c.starts_at)) / 60000;
@@ -53,13 +64,16 @@ function Match({ proposal, services, areas, busy, editing, submit, te }) {
       </p>
       <p>
         <SlidersHorizontal size={16} />
-        {te
-          ? {
-              price: "తక్కువ ధర",
-              experience: "ఎక్కువ అనుభవం",
-              earliest: "తొలి ఖాళీ సమయం",
-            }[c.preference]
-          : preferences[c.preference] + " among priced matches"}
+        {c.preference === "nearest" && row.distance_km == null
+          ? "Distance unavailable. Ranked by price."
+          : te
+            ? {
+                price: "తక్కువ ధర",
+                experience: "ఎక్కువ అనుభవం",
+                nearest: "సమీప ప్రాంతం",
+                earliest: "తొలి ఖాళీ సమయం",
+              }[c.preference]
+            : preferences[c.preference] + " among priced matches"}
         {c.budget && (te ? " · బడ్జెట్‌లో" : " · Within budget")}
         {row.price_scope === "labour" &&
           (te ? " · కూలి మాత్రమే" : " · Labour only")}
@@ -97,7 +111,17 @@ function Match({ proposal, services, areas, busy, editing, submit, te }) {
         {row.amount_kind === "estimate" && <p>{estimateNotice}</p>}
         <PortfolioPhotos photos={row.portfolio} title={row.listing_title} />
       </details>
-      <button disabled={busy || editing} onClick={submit}>
+      <Distance row={row} />
+      <Address
+        value={address}
+        onChange={setAddress}
+        area={areas.find((a) => a.id === c.area_id)}
+        busy={busy}
+      />
+      <button
+        disabled={busy || editing || !validAddress(address)}
+        onClick={submit}
+      >
         {busy ? "Sending…" : "Send booking request"}
         <ArrowRight size={17} />
       </button>
@@ -121,6 +145,7 @@ function Match({ proposal, services, areas, busy, editing, submit, te }) {
   );
 }
 export function BookingChat({ services, areas, onBooked }) {
+  const [address, setAddress] = useState("");
   const [draft, setDraft] = useState({ minutes: 60 });
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -179,7 +204,14 @@ export function BookingChat({ services, areas, onBooked }) {
     speech.stop();
     speech.setNotice("");
     setLastSpoken(spoken ? { draft, messageCount: messages.length } : null);
+    if (fields.area_id && fields.area_id !== draft.area_id) setAddress("");
     const next = { ...draft, ...fields, needsReview: false };
+    if (
+      fields.area_id &&
+      next.preference === "nearest" &&
+      !areas.find((a) => a.id === fields.area_id)?.centre
+    )
+      next.preference = "";
     if ("clock" in fields && !("period" in fields))
       next.period = next.clock
         ? Number(next.clock.slice(0, 2)) < 12
@@ -271,10 +303,24 @@ export function BookingChat({ services, areas, onBooked }) {
     if (expanded || !log.current) return;
     const box = log.current,
       card = box.querySelector(".chat-match");
-    box.scrollTop = card && !error ? card.offsetTop - 8 : box.scrollHeight;
+    if (card && !error) {
+      const submit = card.querySelector("button");
+      const bottom =
+        submit.getBoundingClientRect().bottom -
+        box.getBoundingClientRect().top +
+        box.scrollTop;
+      box.scrollTop = Math.max(
+        card.offsetTop - 8,
+        bottom - box.clientHeight + 8,
+      );
+    } else box.scrollTop = box.scrollHeight;
   }, [messages, expanded, proposal, searching, error]);
   async function submit() {
     if (!proposal || sending.current) return;
+    if (!validAddress(address)) {
+      speech.setNotice("Enter your visit address before sending the request.");
+      return;
+    }
     sending.current = true;
     speech.stop();
     setBusy(true);
@@ -284,6 +330,7 @@ export function BookingChat({ services, areas, onBooked }) {
       const { data } = await api.post("/bookings", {
         ...criteria,
         action_key,
+        visit_address: address.trim(),
         option_id: row.id,
         offer_token: row.offer_token,
         method: "chat",
@@ -314,6 +361,7 @@ export function BookingChat({ services, areas, onBooked }) {
           ? [["As soon as possible", { asap: true, preference: "earliest" }]]
           : questionKey === "preference"
             ? Object.entries(preferences)
+                .filter(([id]) => id !== "nearest" || area?.centre)
                 .filter(
                   ([id]) => id !== "earliest" || draft.flexible || draft.asap,
                 )
@@ -354,6 +402,7 @@ export function BookingChat({ services, areas, onBooked }) {
     setLang("en-IN");
     speech.setNotice("");
     setLastSpoken(null);
+    setAddress("");
     setDraft({ minutes: 60 });
     setMessages([]);
     setInput("");
@@ -461,7 +510,7 @@ export function BookingChat({ services, areas, onBooked }) {
               <BookingCriteria values={draft} onEdit={edit} />
             </div>
           </details>
-          <VisitSettings values={draft} onEdit={edit} />
+          <VisitSettings nearby={!!area?.centre} values={draft} onEdit={edit} />
         </div>
         <div className="editor-action">
           {expanded && (error || question) ? (
@@ -520,6 +569,17 @@ export function BookingChat({ services, areas, onBooked }) {
         )}
         {question && (
           <div className="chat-choices">
+            {!area && (
+              <Locate
+                areas={areas}
+                onPick={(id) =>
+                  edit({
+                    area_id: id,
+                    preference: draft.preference || "nearest",
+                  })
+                }
+              />
+            )}
             {choices.map(([name, fields]) => (
               <button key={name} onClick={() => edit(fields, name)}>
                 {name}
@@ -550,6 +610,8 @@ export function BookingChat({ services, areas, onBooked }) {
               services,
               areas,
               busy,
+              address,
+              setAddress,
               editing: !!input.trim(),
               submit,
               te,

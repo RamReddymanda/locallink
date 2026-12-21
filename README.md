@@ -75,6 +75,12 @@ The development URLs are `http://127.0.0.1:5173/customer/` and `http://127.0.0.1
 
 Manual search, Auto-match and chat share visit settings. Choose a date and start time in IST or select **As soon as possible**, then set the duration in minutes. Manual search also supports custom estimates. Review the proposed time before sending. Custom estimates and changed amounts require customer approval.
 
+### Nearby searches and visit addresses
+
+Apply migration `0008_visit_location` with the upgrade command above and rebuild both sites together. Existing bookings may lack an address. New submissions require `visit_address` (8 non-space characters minimum, 300 characters maximum). On the professional skill form, select covered localities before choosing a work base. Refresh the fictional matching roster to populate missing demo bases from each profile's first covered locality.
+
+On HTTPS or localhost, choose **Use my current location** in Search, appointment setup or booking chat. Check the suggested locality and correct it when necessary. The browser compares a fresh reading to the six approximate Warangal reference points in [locations.py](locallink/locations.py). Manual selection remains available if permission is denied, reported accuracy is worse than 1 km or no mapped locality is within about 4 km. These are suggestion thresholds. The selected locality determines service coverage. Distance estimates compare locality centres and do not measure travel time. New or renamed localities need a matching reference point for nearby ranking.
+
 For the [40-person matching demo](docs/matching-demo.md), use a dedicated migrated local database and run these commands from the repository root in the project environment.
 
 ```powershell

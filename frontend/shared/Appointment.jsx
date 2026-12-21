@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Address, Locate, validAddress } from "./VisitLocation";
 import { api } from "./api";
 import { Alert, Button } from "./components/ui";
 import { Section } from "./components/layout";
@@ -47,6 +48,26 @@ export default function Appointment({ catalog, ratings }) {
   const [selected, setSelected] = useState(null);
 
   const [initial] = useState(() => new URLSearchParams(location.search));
+  const [areaId, setAreaId] = useState(initial.get("area_id") || "");
+  const [address, setAddress] = useState("");
+  function pickArea(id) {
+    setAreaId(id);
+    if (
+      visit.preference === "nearest" &&
+      !areas.find((a) => a.id === Number(id))?.centre
+    )
+      setVisit({ ...visit, preference: "" });
+    setAddress("");
+  }
+  const visitArea = areas.find((a) => a.id === Number(areaId));
+  const addressField = (
+    <Address
+      value={address}
+      onChange={setAddress}
+      area={visitArea}
+      busy={busy}
+    />
+  );
   const [visit, setVisit] = useState(() => {
     const start = initial.get("start") || "";
     const length =
@@ -98,7 +119,8 @@ export default function Appointment({ catalog, ratings }) {
           budget_unit: values.get("budget_unit"),
           budget_scope: values.get("budget_scope"),
           experience: Number(values.get("experience")),
-          preference: visit.preference || "price",
+          preference:
+            visit.preference || (visitArea?.centre ? "nearest" : "price"),
         }),
         quantity: Number(values.get("quantity")),
       };
@@ -153,6 +175,7 @@ export default function Appointment({ catalog, ratings }) {
     try {
       const { data } = await api.post("/bookings", {
         ...criteria,
+        visit_address: address.trim(),
         duration_minutes: undefined,
         starts_at: choice.starts_at,
         ends_at: choice.ends_at,
@@ -266,13 +289,17 @@ export default function Appointment({ catalog, ratings }) {
                     </p>
                   )}
                 </fieldset>
+                {!schedule && step === "appointment" && (
+                  <Locate key={areaId} areas={areas} onPick={pickArea} />
+                )}
                 <label>
                   Warangal locality
                   <select
                     key={areas.length}
                     name="area_id"
                     required
-                    defaultValue={initial.get("area_id") || ""}
+                    value={areaId}
+                    onChange={(e) => pickArea(e.target.value)}
                   >
                     <option value="">Select locality</option>
                     {areas.map((area) => (
@@ -296,6 +323,7 @@ export default function Appointment({ catalog, ratings }) {
               <VisitSettings
                 values={visit}
                 manual
+                nearby={!!visitArea?.centre}
                 onEdit={(patch) => setVisit({ ...visit, ...patch })}
               />
               <div className="form-row">
@@ -343,6 +371,12 @@ export default function Appointment({ catalog, ratings }) {
             <h3 ref={matchHeading} tabIndex={-1}>
               Priced matches ({results.priced_matches.length})
             </h3>
+            <p>
+              {visitArea?.locality} ·{" "}
+              {criteria.preference === "nearest"
+                ? "Nearest work areas first. Unknown distances follow known distances."
+                : "Only professionals covering this locality."}
+            </p>
             {criteria?.duration_minutes && (
               <p className="text-sm">
                 Showing {criteria.duration_minutes}-minute visits between{" "}
@@ -353,7 +387,8 @@ export default function Appointment({ catalog, ratings }) {
               results.priced_matches.length > 0 &&
               step === "results" && (
                 <BookingSummary
-                  {...{ services, areas, criteria, busy }}
+                  {...{ services, areas, criteria, busy, addressField }}
+                  invalidAddress={!validAddress(address)}
                   row={results.priced_matches[0]}
                   send={() =>
                     request(
@@ -405,7 +440,11 @@ export default function Appointment({ catalog, ratings }) {
               The time is confirmed after the required approvals, subject to
               availability.
             </p>
-            <Button onClick={() => request()} disabled={busy}>
+            {addressField}
+            <Button
+              onClick={() => request()}
+              disabled={busy || !validAddress(address)}
+            >
               {busy
                 ? "Sending…"
                 : selected.quote_reason

@@ -112,6 +112,58 @@ test("Navigation and filter sheets respect reduced motion", async ({
     await expect(page.locator(".service-art").first()).toBeVisible();
   }
 });
+test("Mobile location suggests a mapped locality and allows correction", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 18.0104,
+    longitude: 79.568,
+    accuracy: 25,
+  });
+  await visit(page, "/customer/book/appointment");
+  await login(page, "customer");
+  const locate = page.getByRole("button", { name: "Use my current location" });
+  await locate.click();
+  await expect(page.locator("[name=area_id] option:checked")).toHaveText(
+    "Hanamkonda",
+  );
+  await visit(page, "/customer/search");
+  await locate.click();
+  await expect(page.getByText(/Serving Hanamkonda/)).toBeVisible();
+  await expect(page.getByText(/Same work locality/)).toBeVisible();
+  await page.getByText("View profile").click();
+  await page.getByText(/Check availability.*Tutoring/).click();
+  await expect(page.locator("[name=area_id] option:checked")).toHaveText(
+    "Hanamkonda",
+  );
+  await page.locator("[name=job_description]").fill("Fictional tutoring");
+  await page.getByText("Continue to scheduling").click();
+  await page
+    .locator("[name=date]")
+    .fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  await page.locator("[name=clock]").fill("10:00");
+  await page.getByText("Find available professionals").click();
+  await expect(page.getByText(/Same work locality/)).toBeVisible();
+  await visit(page, "/customer/book/appointment");
+  await context.setGeolocation({
+    latitude: 12.97,
+    longitude: 77.59,
+    accuracy: 10,
+  });
+  await locate.click();
+  await expect(
+    page.getByText(/No mapped service locality nearby/),
+  ).toBeVisible();
+  await page
+    .locator("[name=area_id]")
+    .selectOption({ label: "Demo North (fictional)" });
+  await expect(page.locator("[name=area_id] option:checked")).toHaveText(
+    "Demo North (fictional)",
+  );
+});
 test("Two site sessions and a real request through acceptance", async ({
   page,
   context,
@@ -141,11 +193,14 @@ test("Two site sessions and a real request through acceptance", async ({
   await page.getByText("Review appointment").first().click();
   await page.goBack();
   await page.getByText("Review appointment").first().click();
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await page.getByText("Send booking request").click();
   await expect(
     page.locator(".visit-overview").getByText("requested", { exact: true }),
   ).toBeVisible();
   await checkTheme(page);
+  await expect(page.getByText(/12 Fictional Lane/)).toBeVisible();
+  expect(page.url()).not.toContain("Fictional");
   await expect(page.getByText("Help with school maths")).toBeVisible();
   await expect(page.getByText(/Waiting for the professional/)).toBeVisible();
   await expect(page.locator(".toast")).toBeHidden();
@@ -171,7 +226,9 @@ test("Two site sessions and a real request through acceptance", async ({
   await login(pro, "professional");
   await expect(pro.getByText("Accept at submitted price")).toBeVisible();
   await checkTheme(pro);
+  await expect(pro.getByText(/12 Fictional Lane/)).toHaveCount(0);
   await pro.getByText("Accept at submitted price").click();
+  await expect(pro.getByText(/12 Fictional Lane/)).toBeVisible();
   await expect(
     pro.locator(".visit-overview").getByText("confirmed", { exact: true }),
   ).toBeVisible();
@@ -253,6 +310,7 @@ test("Auto-match, professional estimate and customer approval", async ({
     .fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
   await page.locator("[name=clock]").fill("11:00");
   await page.getByText("Find available professionals").click();
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await page.getByText("Auto-match and request").click();
   await expect(
     page.locator(".visit-overview").getByText("requested", { exact: true }),
@@ -299,6 +357,7 @@ test("Chat asks for missing criteria before sending a request", async ({
   await expect(page.getByText(/Which Warangal locality/)).toBeVisible();
   await page.getByRole("button", { name: "Demo North (fictional)" }).click();
   await expect(page.getByText("My recommendation")).toBeVisible();
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await page.getByText("Send booking request").click();
   await expect(
     page.locator(".visit-overview").getByText("requested", { exact: true }),
@@ -527,6 +586,7 @@ test("Voice corrects the time and submits only the latest reviewed offer once", 
   await page.evaluate(() => window.voiceTest.result("book it"));
   expect(bookings).toEqual([]);
   await page.getByLabel("Speak a message").click();
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await page.evaluate(() => {
     const button = document.querySelector(".chat-match button");
     window.voiceTest.result("Book cheyyi");
@@ -619,6 +679,7 @@ test("Voice resets safely, explains no match and requires fresh approval after a
   await expect(page.getByRole("alert")).toContainText("experience minimum");
   await speak(page, "two years");
   await expect(page.getByText("My recommendation")).toBeVisible();
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await speak(page, "బుక్ చేయండి");
   await expect(page.getByRole("alert")).toContainText("మారింది");
   await expect(page.getByText("Send booking request")).toHaveCount(0);
@@ -627,6 +688,7 @@ test("Voice resets safely, explains no match and requires fresh approval after a
   await page.getByText("Check again").click();
   await expect(page.getByText("My recommendation")).toBeVisible();
   expect(sent).toHaveLength(1);
+  await page.getByLabel("Visit address").fill("12 Fictional Lane");
   await page.getByText("Send booking request").click();
   await expect(page.getByRole("alert")).toContainText("చరిత్ర");
   await page.getByText("Send booking request").click();

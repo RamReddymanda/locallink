@@ -50,6 +50,10 @@ class PriceInput(BaseModel):
 
 
 def listing_terms(db, listing, data):
+    if data.base_area_id is not None and data.base_area_id not in (
+        data.service_area_ids or []
+    ):
+        raise HTTPException(422, "Choose a work base in your service areas")
     if data.service_area_ids is not None:
         areas = set(data.service_area_ids)
         valid = set(
@@ -70,6 +74,7 @@ def listing_terms(db, listing, data):
             ListingServiceArea(listing_id=listing.id, area_id=area) for area in areas
         )
 
+    listing.base_area_id = data.base_area_id
     options = data.price_options
     if options is None:
         kinds = {

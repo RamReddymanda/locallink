@@ -10,12 +10,14 @@ export const time = (value) =>
     dateStyle: "medium",
     timeStyle: "short",
   }) + " IST";
+import { Distance } from "../../VisitLocation";
 export function ProfessionalCard({ row, select, rating, openProfile }) {
   return (
     <article className="booking-fields">
       <h4>
         {row.professional} · {row.title}
       </h4>
+      <Distance row={row} />
       <PortfolioPhotos photos={row.portfolio} title={row.listing_title} />
       {openProfile && (
         <p>

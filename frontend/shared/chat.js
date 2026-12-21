@@ -72,6 +72,7 @@ export function interpret(
     patch.date = "";
     patch.clock = "";
   }
+  if (/nearest|closest|near me/.test(text)) patch.preference = "nearest";
   if (/cheapest|lowest (price|cost)|least expensive/.test(text))
     patch.preference = "price";
   if (/most experience|highly experienced/.test(text))

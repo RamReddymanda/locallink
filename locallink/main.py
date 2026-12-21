@@ -99,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
-        if "/auth/" in request.url.path:
+        if "/auth/" in request.url.path or "/bookings" in request.url.path:
             return JSONResponse(
                 {
                     "detail": [
@@ -123,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     {"detail": "Use the Local Link sign-in form"}, status_code=403
                 )
         response = await call_next(request)
-        if "/auth/" in request.url.path:
+        if "/auth/" in request.url.path or "/bookings" in request.url.path:
             response.headers["Cache-Control"] = "no-store"
         return response
 

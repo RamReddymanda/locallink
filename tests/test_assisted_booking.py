@@ -29,6 +29,7 @@ def test_ranked_request_and_acceptance(scenario, method):
         **data,
         **key(),
         "method": method,
+        "visit_address": "12 Fictional Lane",
         "option_id": match["id"],
         "offer_token": match["offer_token"],
         "starts_at": match["starts_at"],
@@ -57,6 +58,7 @@ def test_assisted_requires_top_offer_preference_and_unchanged_terms(scenario, me
         **criteria,
         **key(),
         "method": method,
+        "visit_address": "12 Fictional Lane",
         "option_id": top["id"],
         "offer_token": top["offer_token"],
     }

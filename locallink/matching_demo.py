@@ -15,6 +15,7 @@ from locallink.booking_catalog import PriceInput, catalog_lock, listing_terms
 from locallink.booking_models import (
     AvailabilityWindow,
     AvailabilityWindowListing,
+    ListingServiceArea,
     ServiceArea,
 )
 from locallink.matching import now, utc
@@ -132,6 +133,10 @@ def populate(db, *, directory=None, today=None, secret=None):
                     )
                 ).one_or_none()
                 if listing and listing.status == "approved" and listing.active:
+                    if listing.base_area_id is None and db.get(
+                        ListingServiceArea, (listing.id, places[0])
+                    ):
+                        listing.base_area_id = places[0]
                     ids.append(listing.id)
                 continue
             service = services[title]
@@ -143,6 +148,7 @@ def populate(db, *, directory=None, today=None, secret=None):
                 experience=experience,
                 area="Warangal",
                 service_ids=[service.id],
+                base_area_id=places[0],
                 service_area_ids=places,
                 price_options=[
                     PriceInput(

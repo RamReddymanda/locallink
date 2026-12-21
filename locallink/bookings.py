@@ -181,6 +181,7 @@ class Action(BaseModel):
 
 
 class Submission(Criteria, Action):
+    visit_address: str = Field(min_length=8, max_length=300, pattern=r"(?:\S\s*){8}")
     method: Literal["manual", "auto", "chat"] = "manual"
     option_id: int
     offer_token: str | None = Field(default=None, max_length=64)
@@ -332,6 +333,7 @@ def create_booking(db, customer_id, data, secret, timeout):
         listing_id=listing.id,
         option_id=option.id,
         area_id=area.id,
+        visit_address=data.visit_address.strip(),
         starts_at=data.starts_at,
         ends_at=data.ends_at,
         created_at=now(),
@@ -580,6 +582,10 @@ def booking_data(db, booking, actor, history=False):
         "ends_at": utc(booking.ends_at),
         "expires_at": utc(booking.expires_at),
         "terms": booking.terms,
+        "visit_address": booking.visit_address
+        if actor == booking.customer_id
+        or (actor == booking.professional_id and booking.status == "confirmed")
+        else None,
         "customer": db.get(User, booking.customer_id).name,
         "view_as": "customer" if actor == booking.customer_id else "professional",
         "listing_status": db.get(Listing, booking.listing_id).status,

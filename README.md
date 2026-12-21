@@ -112,7 +112,19 @@ For a mobile demo, request an upcoming slot as the customer, accept it as the pr
 
 Sign in as a customer and choose **Chat to book**. Try “My tap broke. I need a plumber ASAP.” Select the locality if asked. The catalogue needs an approved plumbing listing with a priced option and a published opening there. With the standard tutoring demo, try “I need a tutor ASAP” instead.
 
-Chat uses a small in-browser English service classifier and rules for scheduling and budgets. It can miss unfamiliar wording. Review **Edit visit** to correct the interpretation. The initial job description is shared with the professional when you submit. The chat transcript stays in the browser and clears on reload.
+Chat uses a local service classifier, booking rules and English and Telugu phrases. It understands some mixed Telugu-English requests and Telugu written in English letters. It can miss unfamiliar wording. Review **Visit settings** to correct the interpretation. Only the booking details, including the job description, go to the professional when you submit. The chat history clears on reload.
+
+### Try a voice booking
+
+Open the [customer chat](https://locallink-demo-k2ku.onrender.com/customer/book/chat) over HTTPS or run on localhost. Use fictional demo data. Choose English or తెలుగు for the microphone and spoken replies. For mixed speech, try the dominant language first. Chrome can send audio to its speech provider. Local Link does not save raw recordings or require a paid speech API key. Type instead to avoid the microphone.
+
+1. Tap **Speak** and allow microphone access. Speak one turn at a time. Try “Repu morning maths tutor kavali, gantaku five hundred lopu” or “రేపు ఉదయం ట్యూటర్ కావాలి గంటకు ఐదు వందలు”. The assistant should ask for a locality.
+2. Say “Demo North”, then “nine AM to noon, cheapest”. Check tomorrow’s date in IST, full coverage, the hourly cap and the estimate. The fictional demo tutor charges ₹480 per hour, so three hours cost ₹1,440 if that offer is available. The live roster changes.
+3. Try “Start at ten AM, still finish at noon”. Check the fresh offer and two-hour estimate. Use **Edit transcript** to correct speech or **Visit settings** for exact values. Stop cancels listening or playback. Mute silences automatic replies. Replay can read the reply in English if a Telugu voice is unavailable.
+4. Only when ready, tap the mic after the readback and say “Book it”, “బుక్ చేయండి” or “Book cheyyi”. An explicit command can immediately send the current request. The **Send booking request** button and typed confirmation also work. For a different provider use manual search. If the offer changes, review it again.
+5. Verify **Requested** in customer history. In the [professional workspace](https://locallink-demo-k2ku.onrender.com/workspace/), sign in as the matching fictional professional, check the same job and accept. Confirm both sides display the same time. If the response is interrupted, check history before repeating a request.
+
+The browser and installed voices determine real speech support. If permission is denied, recognition fails or playback is unavailable, continue with the visible chat. See [voice acceptance checks](docs/voice-demo.md) for both Chrome targets.
 
 ASAP searches the next 14 days starting 15 minutes ahead, with a 60-minute visit by default. Change the duration under **Edit visit**. For a fixed time, try “Saturday 9 am to noon, lowest price, up to ₹500 per hour.” Check the proposed appointment and estimate, then type “book it” or use **Send booking request**. A changed offer needs fresh approval.
 

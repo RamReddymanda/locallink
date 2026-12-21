@@ -1,3 +1,4 @@
+import { normalize, promptFor } from "./chatLanguage.js";
 // Local nearest-neighbour classifier over character bigrams. Only active
 // catalogue services can be selected. Ambiguous jobs need a customer choice.
 const examples = {
@@ -18,24 +19,30 @@ function similarity(a, b) {
   return (2 * [...x].filter((pair) => y.has(pair)).length) / (x.size + y.size);
 }
 function mentioned(text, name) {
-  return (" " + text.replace(/[^\p{L}\d]+/gu, " ") + " ").includes(
+  return (" " + text.replace(/[^\p{L}\p{M}\d]+/gu, " ") + " ").includes(
     " " +
       name
         .toLowerCase()
-        .replace(/[^\p{L}\d]+/gu, " ")
+        .replace(/[^\p{L}\p{M}\d]+/gu, " ")
         .trim() +
       " ",
   );
 }
 // Only exact consent to an already displayed proposal can send a request.
 export function approvesOffer(text) {
-  return /^(?:yes[ ,]+)?(?:book it|send (?:the )?(?:booking )?request|confirm booking)[.!]?$/i.test(
+  return /^(?:yes[ ,]+)?(?:book it|send (?:the )?(?:booking )?request|confirm booking|book (?:cheyyi|cheyi|cheyandi|cheyyandi)|బుక్ (?:చేయండి|చెయ్యండి|చెయ్యి|చేయి))[.!।]?$/i.test(
     text.trim(),
   );
 }
 
-export function interpret(message, services, areas, now = new Date()) {
-  const text = message.trim().toLowerCase();
+export function interpret(
+  message,
+  services,
+  areas,
+  now = new Date(),
+  draft = {},
+) {
+  const text = normalize(message);
   const words = text.match(/[a-z]+/g) || [];
   const patch = {};
   const candidates = services.filter(
@@ -50,7 +57,7 @@ export function interpret(message, services, areas, now = new Date()) {
   if (candidates.length)
     patch.service_ids = candidates.length === 1 ? [candidates[0].id] : [];
   const places = areas.filter((a) =>
-    mentioned(text, a.locality.replace(/ \(fictional\)$/i, "")),
+    mentioned(text, normalize(a.locality.replace(/ \(fictional\)$/i, ""))),
   );
   if (places.length) patch.area_id = places.length === 1 ? places[0].id : null;
   if (
@@ -59,6 +66,8 @@ export function interpret(message, services, areas, now = new Date()) {
     )
   ) {
     patch.asap = true;
+    patch.flexible = false;
+    patch.period = "";
     patch.preference = "earliest";
     patch.date = "";
     patch.clock = "";
@@ -69,19 +78,36 @@ export function interpret(message, services, areas, now = new Date()) {
     patch.preference = "experience";
   const years = text.match(/(\d+)\+?\s*(years?|yrs?)\b/);
   if (years) patch.experience = Number(years[1]);
-  const cap = text
-    .replace(/(\d),(?!\s)(?=\d{3})/g, "$1")
-    .match(
-      /(?:₹|\brs\.?|\binr|budget(?: is| of)?|up to|under|max(?:imum)?|at most)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupees|inr|rs\b)/,
-    );
+  const hourly = /\b(?:per |an |\/\s*)(?:hour|hr)\b|\/\s*(hour|hr)\b/.test(
+    text,
+  );
+  const total = /\b(total|whole job|whole visit|overall)\b/.test(text);
+  const amounts = text.replace(/(\d),(?=\d{3}\b)/g, "$1");
+  const cap =
+    amounts.match(
+      /(?:₹|\brs\.?|\binr|budget(?: is| of| to)?|up to|under|max(?:imum)?|at most|per hour|total)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupees|inr|rs\b|per hour|total|\/hr|\/hour)/,
+    ) ||
+    (draft.needAmount && amounts.match(/^(\d+(?:\.\d+)?)$/));
   if (cap) {
     patch.budget = cap[1] || cap[2];
-    patch.budget_unit = /(?:per |\/\s*|an )(?:hour|hr)/.test(text)
+    patch.needAmount = false;
+    patch.budget_scope = /labou?r/.test(text)
+      ? "labour"
+      : draft.budget_scope || "whole_job";
+    patch.budget_unit = hourly
       ? "hour"
-      : "total";
-    patch.budget_scope = /labou?r/.test(text) ? "labour" : "whole_job";
-  }
-  if (/no budget|remove (the )?budget/.test(text)) patch.budget = null;
+      : total || /labou?r/.test(text)
+        ? "total"
+        : draft.budget_unit || "";
+  } else if (/no budget|remove (the )?budget/.test(text)) {
+    patch.budget = null;
+    patch.needAmount = false;
+    patch.budget_unit = "";
+    patch.budget_scope = "whole_job";
+  } else if (/budget|rupees|₹|under|up to/.test(text)) {
+    patch.needAmount = true;
+  } else if (draft.budget && (hourly || total))
+    patch.budget_unit = hourly ? "hour" : "total";
   const duration = text.match(
     /(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)\b/,
   );
@@ -104,7 +130,34 @@ export function interpret(message, services, areas, now = new Date()) {
     patch.date = date?.[0] || local.toISOString().slice(0, 10);
     patch.asap = false;
   }
-  const normalized = text
+  const period = text.match(/\b(morning|afternoon|evening|night)\b/)?.[1];
+  if (period) patch.period = period;
+  const withPeriod = (n, p) => n + (p === "morning" ? "am" : "pm");
+  let source = text.replace(
+    /\b(morning|afternoon|evening|night)\s+(?:at )?(\d{1,2}(?::[0-5]\d)?)(?![\d:]|\s*(?:am|pm|a\.m|p\.m|hours?|minutes?))/g,
+    (_, p, n) => withPeriod(n, p),
+  );
+  source = source.replace(
+    /\b(\d{1,2})\s+(morning|afternoon|evening|night)\b/g,
+    (_, n, p) => withPeriod(n, p),
+  );
+  const short = text.match(
+    /^(?:(?:make it|change (?:it )?to|at|start at) )?(\d{1,2})(?: at| instead| గంటలకు)?[.!]?$/,
+  );
+  if (draft.period && !cap) {
+    if (short) source = withPeriod(short[1], draft.period);
+    else
+      source = source.replace(
+        /\b(start at|make it|change it to) (\d{1,2})(?=,|$)/,
+        (_, prefix, n) => prefix + " " + withPeriod(n, draft.period),
+      );
+  }
+  // An explicit 24-hour clock needs no AM/PM. Don't guess an unqualified hour.
+  source = source.replace(
+    /\b(00|1[3-9]|2[0-3]):([0-5]\d)\b(?!\s*(?:am|pm))/g,
+    (_, h, m) => (Number(h) % 12 || 12) + ":" + m + (h === "00" ? "am" : "pm"),
+  );
+  const normalized = source
     .replace(
       /\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(am|pm)\b/g,
       (raw, a, b, unit) =>
@@ -121,13 +174,23 @@ export function interpret(message, services, areas, now = new Date()) {
     ((Number(m[1]) % 12) + (m[3] === "pm" ? 12 : 0)) * 60 + Number(m[2] || 0);
   if (
     times.length === 1 &&
-    /\b\d{1,2}\s*(?:-|–|to)\s*\d{1,2}\s*(?:am|pm)\b/.test(normalized)
+    (/\b\d{1,2}\s*(?:-|–|to)\s*\d{1,2}\s*(?:am|pm)\b/.test(normalized) ||
+      /(?:am|pm)\s*(?:-|–|to)\s*\d{1,2}\b/.test(normalized))
   ) {
     // "9 to 12 pm" has an ambiguous start. Don't silently book at noon.
     patch.asap = false;
     patch.clock = "";
-  } else if (times.length && times.every((t) => +t[1] >= 1 && +t[1] <= 12)) {
+  } else if (
+    times.length > 2 ||
+    times.some((t) => +t[1] < 1 || +t[1] > 12) ||
+    (period && !times.length) ||
+    (!times.length && short && !cap)
+  ) {
+    patch.clock = "";
+    patch.asap = false;
+  } else if (times.length) {
     const start = clock(times[0]);
+    patch.period = times[0][3] === "am" ? "morning" : "afternoon";
     patch.clock =
       String(Math.floor(start / 60)).padStart(2, "0") +
       ":" +
@@ -147,21 +210,25 @@ export function interpret(message, services, areas, now = new Date()) {
       } else patch.minutes = finish - start;
     }
   }
+  if (patch.asap === false && draft.asap && !patch.preference)
+    patch.preference = "";
   return patch;
 }
 
-export function missing(d) {
-  if (!d.service_ids?.length) return "Which service do you need?";
-  if (!d.area_id) return "Which Warangal locality should I search?";
-  if (!d.asap && (!d.date || !d.clock))
-    return "When should the visit start? Choose a date and time in IST or say ASAP.";
-  if (!d.asap && d.flexible && !d.until)
-    return "What is the latest time the visit can finish?";
-  if (!d.preference)
-    return "Should I prioritize lowest price or most experience?";
+export function nextQuestion(d) {
+  if (!d.service_ids?.length) return "service";
+  if (!d.area_id) return "area";
+  if (!d.asap && (!d.date || !d.clock)) return "time";
+  if (!d.asap && d.flexible && !d.until) return "end";
+  if (d.needAmount) return "budget";
+  if (d.budget && !d.budget_unit) return "unit";
+  if (!d.preference) return "preference";
   if (!Number.isInteger(d.minutes) || d.minutes < 1 || d.minutes > 1440)
-    return "Choose a duration between 1 and 1,440 minutes.";
+    return "duration";
   return "";
+}
+export function missing(d) {
+  return promptFor(nextQuestion(d));
 }
 
 export function criteriaFor(d, now = Date.now()) {

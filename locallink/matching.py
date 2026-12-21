@@ -254,9 +254,12 @@ def free_intervals(cursor, limit, reservations):
         yield cursor, limit
 
 
-def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
+def search(
+    db, criteria, secret, *, customer_id=None, duration_minutes=None, explain=False
+):
     criteria.validate_search(db)
     priced, quotes = [], []
+    blocked = set()
     for listing in db.scalars(
         select(Listing)
         .join(ListingServiceArea)
@@ -264,12 +267,15 @@ def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
             ListingServiceArea.area_id == criteria.area_id,
             Listing.active,
             Listing.status == "approved",
-            Listing.experience >= criteria.experience,
+            True if explain else Listing.experience >= criteria.experience,
         )
     ):
         if listing.owner_id == customer_id or not eligible(
             db, listing, criteria.service_ids, criteria.area_id
         ):
+            continue
+        if listing.experience < criteria.experience:
+            blocked.add("experience")
             continue
         slot = criteria
         if duration_minutes:
@@ -277,18 +283,27 @@ def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
                 db, listing, criteria, timedelta(minutes=duration_minutes)
             )
             if slot is None:
+                blocked.add("slot")
                 continue
         elif not covers(
             db, listing.id, criteria.starts_at, criteria.ends_at
         ) or occupied(db, listing.owner_id, criteria.starts_at, criteria.ends_at):
+            blocked.add("slot")
             continue
+        has_option = False
         for option in db.scalars(
             select(PriceOption).where(
                 PriceOption.listing_id == listing.id, PriceOption.active
             )
         ):
+            if not set(criteria.service_ids).issubset(
+                option.service_ids or listing.service_ids
+            ):
+                continue
+            has_option = True
             terms = offer(db, listing, option, slot)
             if terms is None:
+                blocked.add("price")
                 continue
             if terms["quote_reason"]:
                 quotes.append(terms)
@@ -296,6 +311,9 @@ def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
                 priced.append(
                     {**terms, "offer_token": offer_token(secret, slot, terms)}
                 )
+
+        if not has_option:
+            blocked.add("none")
 
     def rank(row):
         price = Decimal(
@@ -312,9 +330,20 @@ def search(db, criteria, secret, *, customer_id=None, duration_minutes=None):
         first = (row["starts_at"],) if criteria.preference == "earliest" else ()
         return (*first, *order, row["starts_at"], row["listing_id"], row["id"])
 
-    return {
+    results = {
         "priced_matches": sorted(priced, key=rank),
         "quote_required": sorted(
             quotes, key=lambda row: (-row["experience"], row["listing_id"], row["id"])
         ),
     }
+
+    # Report only a common obstacle among visible candidates. Never reveal
+    # rejected providers, owners' calendars or individual failed checks.
+    if explain and not priced:
+        if quotes:
+            results["reason"] = "quote"
+        elif not blocked:
+            results["reason"] = "coverage"
+        else:
+            results["reason"] = next(iter(blocked)) if len(blocked) == 1 else "none"
+    return results

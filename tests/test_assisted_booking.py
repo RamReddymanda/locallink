@@ -48,14 +48,15 @@ def test_ranked_request_and_acceptance(scenario, method):
     assert not ok(post(client, "/matches", data))["priced_matches"]
 
 
-def test_auto_requires_top_offer_preference_and_unchanged_terms(scenario):
+@pytest.mark.parametrize("method", ["auto", "chat"])
+def test_assisted_requires_top_offer_preference_and_unchanged_terms(scenario, method):
     _, client, provider, customer, _, _, opening_id, opening, criteria, _ = scenario
     results = ok(post(client, "/matches", criteria))
     top, second = results["priced_matches"]
     payload = {
         **criteria,
         **key(),
-        "method": "auto",
+        "method": method,
         "option_id": top["id"],
         "offer_token": top["offer_token"],
     }
@@ -143,3 +144,35 @@ def test_history_tabs_and_unread_notices_follow_booking_state(scenario):
     ok(post(client, f"/bookings/{bid}/cancel", key()))
     assert ids("customer", "upcoming") == []
     assert ids("customer", "closed") == [bid]
+
+
+def test_chat_explains_only_visible_matching_constraints(scenario):
+    _, client, _, _, _, _, _, _, criteria, other_area = scenario
+
+    def explain(**changes):
+        return ok(post(client, "/matches", {**criteria, **changes, "explain": True}))
+
+    assert explain() == ok(post(client, "/matches", criteria))
+    for change, reason in [
+        ({"area_id": other_area["id"]}, "coverage"),
+        ({"experience": 4}, "experience"),
+        (
+            {
+                "ends_at": (
+                    datetime.fromisoformat(criteria["ends_at"]) + timedelta(minutes=1)
+                ).isoformat()
+            },
+            "slot",
+        ),
+    ]:
+        assert explain(**change) == {
+            "priced_matches": [],
+            "quote_required": [],
+            "reason": reason,
+        }
+        assert "reason" not in ok(post(client, "/matches", {**criteria, **change}))
+    assert explain(budget=480, budget_unit="hour", experience=3)["priced_matches"]
+    result = explain(budget="479.99", budget_unit="hour")
+    assert not result["priced_matches"]
+    assert result["reason"] == "quote"
+    assert all("offer_token" not in row for row in result["quote_required"])

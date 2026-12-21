@@ -439,3 +439,241 @@ test("Chat visit settings automatically show the latest offer inside the convers
     animations: "disabled",
   });
 });
+
+// These tests simulate Chrome event ordering. Real language accuracy and
+// speaker availability need separate checks on the two target devices.
+async function voiceChat(page, telugu = true) {
+  await page.addInitScript((te) => {
+    const state = (window.voiceTest = { spoken: [], active: null });
+    window.SpeechRecognition = class {
+      start() {
+        state.active = this;
+      }
+      abort() {
+        this.aborted = true;
+      }
+    };
+    const synth = new EventTarget();
+    synth.getVoices = () =>
+      (te ? ["en-IN", "te-IN"] : ["en-IN"]).map((lang) => ({ lang }));
+    synth.speak = (u) => {
+      state.spoken.push({ text: u.text, lang: u.lang });
+      state.reading = u;
+    };
+    synth.cancel = () => {
+      state.reading = null;
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    state.result = (transcript, isFinal = true) => {
+      const segment = [{ transcript }];
+      segment.isFinal = isFinal;
+      state.active.onresult({ results: [segment] });
+      if (isFinal) state.active.onend();
+    };
+    state.finish = () => {
+      state.reading?.onend();
+      state.reading = null;
+    };
+  }, telugu);
+  await visit(page, "/customer/book/chat");
+  await login(page, "customer");
+  await expect(page.getByRole("log")).toBeVisible();
+}
+async function speak(page, text) {
+  await page.evaluate(() => window.voiceTest.finish());
+  await page.getByLabel("Speak a message").click();
+  await expect(page.getByLabel("Stop listening")).toBeVisible();
+  await page.evaluate((s) => window.voiceTest.result(s), text);
+}
+test("Voice corrects the time and submits only the latest reviewed offer once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await voiceChat(page);
+  const bookings = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/bookings"))
+      bookings.push(r.postDataJSON());
+  });
+  await speak(
+    page,
+    "Repu morning maths tutor kavali gantaku five hundred lopu",
+  );
+  await expect(page.getByText(/Which Warangal locality/)).toBeVisible();
+  await expect(page.getByLabel("Stop playback")).toBeVisible();
+  await speak(page, "Demo North");
+  await expect(page.getByText(/When should/)).toBeVisible();
+  await speak(page, "nine am to noon cheapest");
+  await expect(page.getByText("₹1440.00", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Stop playback")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.voiceTest.spoken.at(-1).text),
+  ).toContain("1440");
+  await speak(page, "Actually start at 10 am, still finish at noon");
+  await expect(page.getByText("₹960.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹1440.00", { exact: true })).toHaveCount(0);
+  expect(bookings).toEqual([]);
+  await page.evaluate(() => window.voiceTest.finish());
+  await page.getByLabel("Speak a message").click();
+  await page.evaluate(() => window.voiceTest.result("book it", false));
+  await expect(page.getByLabel("Stop listening")).toBeVisible();
+  expect(bookings).toEqual([]);
+  await page.getByLabel("Stop listening").click();
+  await page.evaluate(() => window.voiceTest.result("book it"));
+  expect(bookings).toEqual([]);
+  await page.getByLabel("Speak a message").click();
+  await page.evaluate(() => {
+    const button = document.querySelector(".chat-match button");
+    window.voiceTest.result("Book cheyyi");
+    window.voiceTest.active.onend();
+    button.click();
+  });
+  await expect(
+    page.locator(".visit-overview").getByText("requested", { exact: true }),
+  ).toBeVisible();
+  expect(bookings).toHaveLength(1);
+  expect(bookings[0]).toMatchObject({
+    budget: "500",
+    budget_unit: "hour",
+    method: "chat",
+  });
+  expect(bookings[0].starts_at).toContain("T04:30:");
+  expect(bookings[0].ends_at).toContain("T06:30:");
+  expect(bookings[0]).not.toHaveProperty("explain");
+});
+test("Telugu voice, mute, playback and negative consent", async ({ page }) => {
+  await voiceChat(page);
+  await page.getByLabel("Speech language").selectOption("te-IN");
+  await speak(page, "ఇప్పుడే ట్యూటర్ కావాలి");
+  await expect(page.getByText(/ఏ ప్రాంతంలో/)).toBeVisible();
+  expect(await page.evaluate(() => window.voiceTest.spoken.at(-1).lang)).toBe(
+    "te-IN",
+  );
+  await page.getByLabel("Mute replies").click();
+  await speak(page, "డెమో నార్త్");
+  await expect(page.getByText("My recommendation")).toBeVisible();
+  expect(await page.evaluate(() => window.voiceTest.spoken.length)).toBe(1);
+  await page.getByLabel("Replay reply").click();
+  await expect(page.getByLabel("Stop playback")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.voiceTest.spoken.at(-1).text),
+  ).toContain("రూపాయలు");
+  await speak(page, "బుక్ చేయొద్దు");
+  await expect(page.getByText("Send booking request")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("వివరాలు");
+  await page.getByLabel("Start over").click();
+  await expect(page.getByText("డెమో నార్త్", { exact: true })).toHaveCount(0);
+});
+test("Missing Telugu voice and microphone denial preserve the text path", async ({
+  page,
+}) => {
+  await voiceChat(page, false);
+  await page.getByLabel("Speech language").selectOption("te-IN");
+  await speak(page, "ఇప్పుడే ట్యూటర్ కావాలి");
+  await expect(page.getByText(/ఏ ప్రాంతంలో/)).toBeVisible();
+  await page.getByLabel("Play in English").click();
+  expect(await page.evaluate(() => window.voiceTest.spoken.at(-1).lang)).toBe(
+    "en-IN",
+  );
+  await page.getByLabel("Stop playback").click();
+  await page.getByLabel("Speak a message").click();
+  await page.evaluate(() =>
+    window.voiceTest.active.onerror({ error: "not-allowed" }),
+  );
+  await expect(page.getByText(/permission was denied/)).toBeVisible();
+  await page.getByLabel("Message the booking assistant").fill("Demo North");
+  await page.getByLabel("Send message").click();
+  await expect(page.getByText("My recommendation")).toBeVisible();
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 810 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await expect(page.getByLabel("Speak a message")).toBeInViewport();
+  }
+});
+
+test("Voice resets safely, explains no match and requires fresh approval after an expired offer", async ({
+  page,
+}) => {
+  await voiceChat(page);
+  const sent = [];
+  await page.route("**/api/customer/bookings", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: sent.length === 1 ? 409 : 503,
+      json: { detail: "test failure" },
+    });
+  });
+  await page.getByLabel("Speak a message").click();
+  await page.getByLabel("Start over").click();
+  await page.evaluate(() => window.voiceTest.result("tutor Demo North ASAP"));
+  await expect(page.getByText("tutor Demo North ASAP")).toHaveCount(0);
+  await speak(page, "tutor Demo North ASAP 80 years");
+  await expect(page.getByRole("alert")).toContainText("experience minimum");
+  await speak(page, "two years");
+  await expect(page.getByText("My recommendation")).toBeVisible();
+  await speak(page, "బుక్ చేయండి");
+  await expect(page.getByRole("alert")).toContainText("మారింది");
+  await expect(page.getByText("Send booking request")).toHaveCount(0);
+  await speak(page, "Book it");
+  expect(sent).toHaveLength(1);
+  await page.getByText("Check again").click();
+  await expect(page.getByText("My recommendation")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await page.getByText("Send booking request").click();
+  await expect(page.getByRole("alert")).toContainText("చరిత్ర");
+  await page.getByText("Send booking request").click();
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[0].action_key).not.toBe(sent[1].action_key);
+  expect(sent[2]).toEqual(sent[1]);
+});
+test("Chat works without voice support or speech services", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const name of [
+      "SpeechRecognition",
+      "webkitSpeechRecognition",
+      "speechSynthesis",
+    ])
+      Object.defineProperty(window, name, { value: undefined });
+  });
+  await visit(page, "/customer/book/chat");
+  await login(page, "customer");
+  await expect(page.getByLabel("Speak a message")).toBeDisabled();
+  await page
+    .getByLabel("Message the booking assistant")
+    .fill("ట్యూటర్ డెమో నార్త్ వెంటనే బడ్జెట్ ఐదు వందలు");
+  await page.getByLabel("Send message").click();
+  await expect(page.getByText(/గంటకా/)).toBeVisible();
+  await page.getByRole("log").getByText("Per hour", { exact: true }).click();
+  await expect(page.getByText("My recommendation")).toBeVisible();
+  await expect(page.getByText(/బడ్జెట్‌లో/)).toBeVisible();
+});
+
+test("Editing a voice transcript discards misheard constraints and stale offers", async ({
+  page,
+}) => {
+  await voiceChat(page);
+  await speak(page, "Tutor Demo North ASAP up to 500 per hour");
+  const card = page.getByRole("article", { name: "My recommendation" });
+  await expect(card).toContainText("Within budget");
+  await page.getByText("Edit transcript").click();
+  await expect(card).toHaveCount(0);
+  const input = page.getByLabel("Message the booking assistant");
+  await expect(input).toHaveValue("Tutor Demo North ASAP up to 500 per hour");
+  await input.fill("Tutor Demo North ASAP");
+  await page.getByLabel("Send message").click();
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Within budget");
+  await card.getByText("Job and price details").click();
+  await expect(card).toContainText("No budget limit");
+  await expect(card).not.toContainText("500 per hour");
+});

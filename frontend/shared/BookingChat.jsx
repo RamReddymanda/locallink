@@ -1,4 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { VoiceControls } from "./VoiceControls";
+import { useSpeech } from "./useSpeech";
+import { promptFor, readOffer } from "./chatLanguage";
 import {
   CalendarDays,
   ChevronDown,
@@ -16,10 +20,10 @@ import { preferences } from "./components/booking/BookingSummary";
 import { PortfolioPhotos } from "./PortfolioPhotos";
 import { time, estimateNotice } from "./components/booking/ProfessionalCard";
 import { api } from "./api";
-import { approvesOffer, interpret, missing, criteriaFor } from "./chat";
+import { approvesOffer, interpret, nextQuestion, criteriaFor } from "./chat";
 import "./chat.css";
 
-function Match({ proposal, services, areas, busy, submit }) {
+function Match({ proposal, services, areas, busy, editing, submit, te }) {
   const { row, criteria: c } = proposal;
   const service = services.find((s) => s.id === c.service_ids[0])?.name;
   const minutes = (Date.parse(c.ends_at) - Date.parse(c.starts_at)) / 60000;
@@ -49,8 +53,18 @@ function Match({ proposal, services, areas, busy, submit }) {
       </p>
       <p>
         <SlidersHorizontal size={16} />
-        {preferences[c.preference]} among priced matches
+        {te
+          ? {
+              price: "తక్కువ ధర",
+              experience: "ఎక్కువ అనుభవం",
+              earliest: "తొలి ఖాళీ సమయం",
+            }[c.preference]
+          : preferences[c.preference] + " among priced matches"}
+        {c.budget && (te ? " · బడ్జెట్‌లో" : " · Within budget")}
+        {row.price_scope === "labour" &&
+          (te ? " · కూలి మాత్రమే" : " · Labour only")}
       </p>
+      {te && <p lang="te">{readOffer(proposal, true)}</p>}
       {row.visit_fee && <p>Assessment fee ₹{row.visit_fee}</p>}
       <details>
         <summary>Job and price details</summary>
@@ -83,11 +97,26 @@ function Match({ proposal, services, areas, busy, submit }) {
         {row.amount_kind === "estimate" && <p>{estimateNotice}</p>}
         <PortfolioPhotos photos={row.portfolio} title={row.listing_title} />
       </details>
-      <button disabled={busy} onClick={submit}>
+      <button disabled={busy || editing} onClick={submit}>
         {busy ? "Sending…" : "Send booking request"}
         <ArrowRight size={17} />
       </button>
       <small>Confirmed only after professional acceptance.</small>
+      {!!proposal.alternatives.length && (
+        <details>
+          <summary>Compare other options</summary>
+          {proposal.alternatives.map((option) => (
+            <p key={option.id}>
+              {option.professional} · {option.title} · {option.experience} yrs ·{" "}
+              {time(option.starts_at)} · ₹{option.total} {option.amount_kind} (
+              {option.price_scope.replaceAll("_", " ")})
+            </p>
+          ))}
+          <Link to="/book/appointment">
+            Choose a professional in manual search
+          </Link>
+        </details>
+      )}
     </article>
   );
 }
@@ -100,18 +129,74 @@ export function BookingChat({ services, areas, onBooked }) {
   const [expanded, expand] = useState(false);
   const [error, setError] = useState("");
   const [searching, setSearching] = useState(false);
+  const [lang, setLang] = useState("en-IN");
+  const te = lang === "te-IN";
+  const speech = useSpeech();
+  const sending = useRef(false);
+  const [lastSpoken, setLastSpoken] = useState(null);
 
+  const composer = useRef(null);
   const log = useRef(null),
     editor = useRef(null);
-  const question =
-    missing(draft) ||
-    (!draft.job_description?.trim() ? "Describe the work you need." : "");
+  const questionKey =
+    nextQuestion(draft) ||
+    (!draft.job_description?.trim() ? "description" : "");
+  const question = promptFor(questionKey, te);
+  const reply = (inTelugu) => {
+    if (error) return promptFor(error, inTelugu) || error;
+    if (proposal) return readOffer(proposal, inTelugu);
+    return promptFor(
+      !messages.length && !draft.service_ids ? "welcome" : questionKey,
+      inTelugu,
+    );
+  };
+  const response = reply(te);
+  // Speak once per completed turn. Changing playback controls must not
+  // restart the microphone or replay the recommendation.
+  useEffect(() => {
+    if (
+      speech.enabled &&
+      !speech.muted &&
+      !expanded &&
+      !busy &&
+      !input &&
+      response
+    )
+      speech.speak(response, lang);
+  }, [draft, proposal, error, lang, expanded]);
   const service = services.find((s) => s.id === draft.service_ids?.[0]);
   const area = areas.find((a) => a.id === draft.area_id);
-  const say = (text, user = false) =>
-    setMessages((old) => [...old, { text, user }]);
-  function edit(fields, text) {
+  function say(text) {
+    setMessages((old) => [
+      ...old,
+      ...(old.length && question && !error
+        ? [{ text: question, user: false }]
+        : []),
+      { text, user: true },
+    ]);
+  }
+  function edit(fields, text, spoken = false) {
+    speech.stop();
+    speech.setNotice("");
+    setLastSpoken(spoken ? { draft, messageCount: messages.length } : null);
     const next = { ...draft, ...fields, needsReview: false };
+    if ("clock" in fields && !("period" in fields))
+      next.period = next.clock
+        ? Number(next.clock.slice(0, 2)) < 12
+          ? "morning"
+          : "afternoon"
+        : "";
+    if ("budget" in fields && !("needAmount" in fields)) {
+      next.needAmount = false;
+      if (!next.budget_unit) next.budget_unit = "total";
+    }
+    if (
+      fields.service_ids?.length &&
+      draft.service_ids?.length &&
+      draft.service_ids[0] !== fields.service_ids[0]
+    ) {
+      next.job_description = text || "";
+    }
     if (
       (!next.job_description?.trim() && text) ||
       (fields.service_ids?.length &&
@@ -124,7 +209,7 @@ export function BookingChat({ services, areas, onBooked }) {
     setProposal(null);
     setError("");
     setSearching(false);
-    if (text) say(text, true);
+    if (text) say(text);
   }
   useEffect(() => {
     if (question || draft.needsReview) return;
@@ -141,22 +226,24 @@ export function BookingChat({ services, areas, onBooked }) {
         }
         const search = criteriaFor(draft);
         setSearching(true);
-        const { data } = await api.post("/matches", search, { signal });
+        const { data } = await api.post(
+          "/matches",
+          { ...search, explain: true },
+          { signal },
+        );
         if (signal.aborted) return;
         expand(false);
         const row = data.priced_matches[0];
         if (!row) {
           setError(
-            "No priced matches for this visit. Try another time, locality or budget." +
-              (data.quote_required.length
-                ? " Manual search also shows options requiring a quote."
-                : ""),
+            data.reason || (data.quote_required.length ? "quote" : "none"),
           );
           return;
         }
         const { duration_minutes, ...criteria } = search;
         setProposal({
           row,
+          alternatives: data.priced_matches.slice(1, 3),
           criteria: {
             ...criteria,
             starts_at: row.starts_at,
@@ -187,6 +274,9 @@ export function BookingChat({ services, areas, onBooked }) {
     box.scrollTop = card && !error ? card.offsetTop - 8 : box.scrollHeight;
   }, [messages, expanded, proposal, searching, error]);
   async function submit() {
+    if (!proposal || sending.current) return;
+    sending.current = true;
+    speech.stop();
     setBusy(true);
     setError("");
     const { row, criteria, action_key } = proposal;
@@ -203,13 +293,9 @@ export function BookingChat({ services, areas, onBooked }) {
     } catch (e) {
       if ([409, 422, 404].includes(e.response?.status)) {
         setProposal(null);
-        setError(
-          "This offer changed or expired. Check availability and review the new terms before sending.",
-        );
-      } else
-        setError(
-          "Could not verify submission. Retry this same request or check booking history.",
-        );
+        setError("changed");
+      } else setError("retry");
+      sending.current = false;
     } finally {
       setBusy(false);
     }
@@ -219,39 +305,55 @@ export function BookingChat({ services, areas, onBooked }) {
     ? services.map((s) => [s.name, { service_ids: [s.id] }])
     : !draft.area_id
       ? areas.map((a) => [a.locality, { area_id: a.id }])
-      : !draft.asap && (!draft.date || !draft.clock)
-        ? [["As soon as possible", { asap: true, preference: "earliest" }]]
-        : !draft.preference
-          ? Object.entries(preferences)
-              .filter(
-                ([id]) => id !== "earliest" || draft.flexible || draft.asap,
-              )
-              .map(([id, name]) => [name, { preference: id }])
-          : [];
-  function message(event) {
-    event.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
+      : questionKey === "unit"
+        ? [
+            ["Per hour", { budget_unit: "hour" }],
+            ["Total", { budget_unit: "total" }],
+          ]
+        : !draft.asap && (!draft.date || !draft.clock)
+          ? [["As soon as possible", { asap: true, preference: "earliest" }]]
+          : questionKey === "preference"
+            ? Object.entries(preferences)
+                .filter(
+                  ([id]) => id !== "earliest" || draft.flexible || draft.asap,
+                )
+                .map(([id, name]) => [name, { preference: id }])
+            : [];
+  function message(text, spoken = false) {
+    if (!text || busy || sending.current) return;
+    speech.stop();
+    speech.setNotice("");
     setInput("");
-    if (proposal && approvesOffer(text)) {
-      say(text, true);
+    setLastSpoken(null);
+    if (/[\u0c00-\u0c7f]/.test(text)) setLang("te-IN");
+    if (approvesOffer(text)) {
+      if (!proposal) {
+        say(text);
+        speech.setNotice("Review a current offer before sending a request.");
+        return;
+      }
+      say(text);
       submit();
       return;
     }
-    const fields = interpret(text, services, areas);
+    const fields = interpret(text, services, areas, new Date(), draft);
     if (draft.job_description && !Object.keys(fields).length) {
-      say(text, true);
+      if (spoken) setLastSpoken({ draft, messageCount: messages.length });
+      say(text);
       setDraft({ ...draft, needsReview: true });
       setSearching(false);
       setProposal(null);
-      setError(
-        "I couldn’t tell what changed. Review your visit settings or check again with the current details.",
-      );
+      setError("review");
       return;
     }
-    edit(fields, text);
+    edit(fields, text, spoken);
   }
   function reset() {
+    speech.stop();
+    speech.setEnabled(false);
+    setLang("en-IN");
+    speech.setNotice("");
+    setLastSpoken(null);
     setDraft({ minutes: 60 });
     setMessages([]);
     setInput("");
@@ -268,7 +370,10 @@ export function BookingChat({ services, areas, onBooked }) {
           disabled={busy}
           aria-expanded={expanded}
           aria-controls="visit-editor"
-          onClick={() => expand(!expanded)}
+          onClick={() => {
+            speech.stop();
+            expand(!expanded);
+          }}
         >
           <SlidersHorizontal size={18} />
           <span>
@@ -360,7 +465,7 @@ export function BookingChat({ services, areas, onBooked }) {
         </div>
         <div className="editor-action">
           {expanded && (error || question) ? (
-            <p role="status">{error || question}</p>
+            <p role="status">{response}</p>
           ) : null}
           <button disabled={!!question || searching}>
             {searching
@@ -381,17 +486,37 @@ export function BookingChat({ services, areas, onBooked }) {
         <div className="assistant-label">
           <Sparkles size={17} /> Booking assistant
         </div>
-        <p className="reply">
-          What can I help you book? Pick a service or describe the job in your
-          own words.
-        </p>
+        <p className="reply">{promptFor("welcome", te)}</p>
         {messages.map(({ text, user }, i) => (
-          <p key={i} className={user ? "sent" : "reply"}>
-            {text}
-          </p>
+          <React.Fragment key={i}>
+            <p className={user ? "sent" : "reply"}>{text}</p>
+            {user && lastSpoken && i === messages.length - 1 && (
+              <button
+                className="edit-transcript"
+                disabled={busy}
+                onClick={() => {
+                  speech.stop();
+                  // Reinterpret the replacement from before this turn. A
+                  // misheard amount must not survive a transcript edit.
+                  setMessages(messages.slice(0, lastSpoken.messageCount));
+                  setDraft({ ...lastSpoken.draft, needsReview: true });
+                  setProposal(null);
+                  setSearching(false);
+                  setError(nextQuestion(lastSpoken.draft) ? "" : "review");
+                  setInput(text);
+                  setLastSpoken(null);
+                  composer.current?.focus();
+                }}
+              >
+                Edit transcript
+              </button>
+            )}
+          </React.Fragment>
         ))}
-        {question && (messages.length > 0 || service) && (
-          <p className="reply">{question}</p>
+        {question && !error && (messages.length > 0 || service) && (
+          <p className="reply" lang={te ? "te" : "en"}>
+            {question}
+          </p>
         )}
         {question && (
           <div className="chat-choices">
@@ -401,25 +526,49 @@ export function BookingChat({ services, areas, onBooked }) {
               </button>
             ))}
             {service && area && (
-              <button onClick={() => expand(true)}>
+              <button
+                onClick={() => {
+                  speech.stop();
+                  expand(true);
+                }}
+              >
                 <Clock3 size={16} />{" "}
                 {draft.clock ? "Edit visit" : "Choose date & time"}
               </button>
             )}
           </div>
         )}
-        {!question && !proposal && !error && (
+        {!question && !proposal && !error && !draft.needsReview && (
           <p className="reply" role="status">
             Checking available professionals…
           </p>
         )}
-        {proposal && <Match {...{ proposal, services, areas, busy, submit }} />}
+        {proposal && (
+          <Match
+            {...{
+              proposal,
+              services,
+              areas,
+              busy,
+              editing: !!input.trim(),
+              submit,
+              te,
+            }}
+          />
+        )}
         {error && (
           <div role="alert" className="error">
-            {error}
+            {response}
+            {error === "retry" && (
+              <Link to="/bookings">Check booking history</Link>
+            )}
+            {error === "quote" && (
+              <Link to="/book/appointment">Open manual search</Link>
+            )}
             {!proposal && !question && (
               <button
                 onClick={() => {
+                  speech.stop();
                   setError("");
                   setDraft((current) => ({ ...current, needsReview: false }));
                 }}
@@ -431,23 +580,53 @@ export function BookingChat({ services, areas, onBooked }) {
         )}
       </div>
       {!expanded && (
-        <form className="composer" onSubmit={message}>
-          <input
-            aria-label="Message the booking assistant"
-            placeholder={
-              messages.length
-                ? "Add a detail or ask for a change…"
-                : "Try “I need a tutor tomorrow at 9 am”"
-            }
-            value={input}
-            maxLength={3000}
-            disabled={busy}
-            onChange={(e) => setInput(e.target.value)}
+        <div className="chat-footer">
+          <VoiceControls
+            speech={speech}
+            lang={lang}
+            busy={busy}
+            voiceReady={!!response && !searching}
+            hasInput={!!input.trim()}
+            onLanguage={(value) => {
+              speech.stop();
+              speech.setNotice("");
+              setLang(value);
+            }}
+            replay={() => {
+              const fallback = te && !speech.hasTelugu;
+              speech.speak(reply(te && !fallback), fallback ? "en-IN" : lang);
+            }}
+            onListen={() => speech.listen(lang, (text) => message(text, true))}
           />
-          <button aria-label="Send message" disabled={busy || !input.trim()}>
-            <Send size={18} />
-          </button>
-        </form>
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              message(input.trim());
+            }}
+          >
+            <input
+              ref={composer}
+              aria-label="Message the booking assistant"
+              placeholder={
+                messages.length
+                  ? "Add a detail or ask for a change…"
+                  : "Try “I need a tutor tomorrow at 9 am”"
+              }
+              value={input}
+              maxLength={3000}
+              disabled={busy}
+              onChange={(e) => {
+                speech.stop();
+                speech.setNotice("");
+                setInput(e.target.value);
+              }}
+            />
+            <button aria-label="Send message" disabled={busy || !input.trim()}>
+              <Send size={18} />
+            </button>
+          </form>
+        </div>
       )}
     </section>
   );

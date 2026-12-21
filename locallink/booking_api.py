@@ -237,6 +237,7 @@ def save_window(
 
 
 class MatchInput(Criteria):
+    explain: bool = False
     duration_minutes: int | None = Field(default=None, ge=1, le=1440)
 
 
@@ -253,6 +254,7 @@ def matches(
         request.app.state.offer_signing_key,
         customer_id=user.id,
         duration_minutes=data.duration_minutes,
+        explain=data.explain,
     )
     offers = results["priced_matches"] + results["quote_required"]
     listing_ids = {offer["listing_id"] for offer in offers}

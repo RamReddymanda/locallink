@@ -184,6 +184,11 @@ def test_acceptance_matching_fixtures(
         if cap == 600 and unit == "hour":
             assert "Ram" in {row["professional"] for row in prices}
         if cap == 500:
+            too_low = criteria.model_copy(update={"budget": 100})
+            # The partial slot and over-budget rates have different causes.
+            assert search(db, too_low, "fixture", explain=True)["reason"] == "none"
+            short = too_low.model_copy(update={"ends_at": start + timedelta(hours=1)})
+            assert search(db, short, "fixture", explain=True)["reason"] == "price"
             assert [(row["professional"], row["total"]) for row in prices] == [
                 ("Abhi", "1440.00")
             ]

@@ -30,6 +30,20 @@ def test_home_renders_responsive_page_and_serves_styles(client):
     assert styles.headers["content-type"].startswith("text/css")
 
 
+@pytest.mark.parametrize(
+    "site,route", [("customer", "bookings/12"), ("workspace", "admin/reviews/4")]
+)
+def test_site_deep_links_only_fall_back_for_html(client, site, route):
+    headers = {"accept": "text/html"}
+    url = f"/{site}/{route}"
+    response = client.get(url, headers=headers)
+    assert response.status_code == 200
+    assert response.content == client.get(f"/{site}/").content
+    assert client.get(url).status_code == 404
+    assert client.get(f"/{site}/assets/missing.js", headers=headers).status_code == 404
+    assert client.get(f"/api/{site}/missing", headers=headers).status_code == 404
+
+
 def test_health_endpoints_when_database_is_down(client, monkeypatch):
     connect = Mock(side_effect=OperationalError("SELECT 1", None, Exception("offline")))
     monkeypatch.setattr(client.app.state.engine, "connect", connect)

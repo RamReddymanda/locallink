@@ -16,7 +16,7 @@ export function BookingSummary({
   chat = false,
 }) {
   return (
-    <div className="rounded-2xl bg-mint p-4 space-y-2">
+    <div className="rounded-2xl bg-brand-soft p-4 space-y-2">
       <h3>{chat ? "My recommendation" : "Auto-match"}</h3>
       <p>
         {services

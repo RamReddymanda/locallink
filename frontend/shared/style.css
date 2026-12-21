@@ -1,21 +1,35 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss" source(none);
 @source "./";
 @source "../customer";
 @source "../workspace";
 
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+
 @theme {
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-display: "Manrope", var(--font-sans);
-  --color-paper: #f7f8f4;
-  --color-ink: #152d25;
-  --color-muted: #50645a;
-  --color-line: #dce5dc;
-  --color-pine: #15563f;
-  --color-pine-deep: #0e3d2c;
-  --color-mint: #eaf4e9;
-  --color-citrus: #def3a9;
-  --shadow-panel: 0 1px 2px #183c2510, 0 8px 26px #183c2508;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-weight-bold: 630;
+  --font-weight-extrabold: 710;
+  --tracking-tight: -0.035em;
+  --color-paper: #f7f7f9;
+  --color-ink: #1d1b24;
+  --color-muted: #666471;
+  --color-line: #e6e5eb;
+  --color-brand: #6540d7;
+  --color-brand-deep: #4e2bb1;
+  --color-brand-soft: #f1edff;
+  --color-on-brand: #fff;
+  --shadow-panel: 0 1px 2px #23143c06, 0 4px 14px -5px #23143c10;
+  --radius-panel: 21px;
+  --radius-control: 14px;
 }
 
 @layer base {
@@ -23,9 +37,28 @@
     @apply scroll-pt-24 bg-paper motion-safe:scroll-smooth;
   }
   body {
-    @apply font-sans text-ink antialiased;
+    @apply font-sans text-[15px] text-ink antialiased;
     font-synthesis: none;
+    letter-spacing: -0.012em;
+    -webkit-tap-highlight-color: transparent;
   }
+  strong,
+  b {
+    font-weight: var(--font-weight-bold);
+  }
+  svg.lucide {
+    stroke-width: 1.8;
+  }
+  button,
+  a,
+  summary {
+    touch-action: manipulation;
+  }
+  ::selection {
+    background: #dfd5ff;
+    color: #231447;
+  }
+
   h1,
   h2,
   h3 {
@@ -38,13 +71,13 @@
     @apply text-lg;
   }
   p {
-    @apply leading-relaxed text-muted;
+    @apply leading-normal text-ink;
   }
   button {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-pine px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-pine-deep disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control bg-brand px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-4 outline-pine;
+    @apply outline-2 outline-offset-4 outline-brand;
   }
   form,
   label {
@@ -60,29 +93,29 @@
   input,
   select,
   textarea {
-    @apply min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 text-base font-medium text-ink placeholder:text-muted focus:border-pine focus:outline-2 focus:outline-offset-0 focus:outline-pine/35;
+    @apply min-h-11 w-full min-w-0 rounded-control border border-line bg-white px-3.5 py-2.5 text-base font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-2 focus:outline-offset-0 focus:outline-brand/15;
   }
   input[type="checkbox"],
   input[type="radio"] {
-    @apply size-4 min-h-0 w-4 shrink-0 accent-pine;
+    @apply size-4 min-h-0 w-4 shrink-0 accent-brand;
   }
   input[type="file"] {
-    @apply file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-mint file:px-2 file:py-1 file:text-sm file:font-bold file:text-pine;
+    @apply file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand-soft file:px-2 file:py-1 file:text-sm file:font-bold file:text-brand;
   }
   textarea {
     @apply min-h-24 resize-y;
   }
   small {
-    @apply text-xs leading-relaxed text-muted;
+    @apply text-xs leading-normal text-muted;
   }
   fieldset {
-    @apply min-w-0 space-y-2 rounded-xl border border-line px-3 pb-3;
+    @apply min-w-0 space-y-2 rounded-control border border-line px-3 pb-3;
   }
   legend {
     @apply px-1;
   }
   summary {
-    @apply min-h-11 cursor-pointer content-center text-sm font-bold text-pine;
+    @apply min-h-11 cursor-pointer content-center text-sm font-bold text-brand;
   }
 }
 
@@ -94,17 +127,17 @@
     @apply inline-flex w-fit shrink-0 items-center gap-2.5 font-display text-xl font-extrabold tracking-tight;
   }
   .nav-link {
-    @apply inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-bold text-muted transition-colors hover:bg-mint hover:text-pine sm:px-3 motion-reduce:transition-none;
+    @apply inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 py-1.5 text-sm font-bold text-muted transition-colors hover:bg-brand-soft hover:text-brand sm:px-3 motion-reduce:transition-none;
   }
   .primary-link {
-    @apply inline-flex min-h-11 w-fit items-center justify-center gap-2 rounded-xl bg-citrus px-4 py-2.5 text-sm font-bold text-pine-deep transition-colors hover:bg-white focus-visible:outline-citrus motion-reduce:transition-none;
+    @apply inline-flex min-h-11 w-fit items-center justify-center gap-2 rounded-control bg-on-brand px-4 py-2.5 text-sm font-bold text-brand-deep transition-colors hover:bg-white focus-visible:outline-on-brand motion-reduce:transition-none;
   }
   .hero-photo {
     @apply h-full w-full object-cover object-center;
   }
   .panel,
   .card {
-    @apply min-w-0 space-y-3 rounded-2xl border border-line bg-white p-4 shadow-panel sm:p-6;
+    @apply min-w-0 space-y-3 rounded-panel border border-line bg-white p-4 shadow-panel sm:p-6;
     overflow-wrap: anywhere;
   }
   .panel + .panel,
@@ -156,7 +189,7 @@
   }
   .text-button,
   .quiet {
-    @apply bg-mint text-pine hover:bg-[#d8ebd7] hover:text-pine-deep;
+    @apply bg-brand-soft text-brand hover:bg-[#e6dfff] hover:text-brand-deep;
   }
   .text-button {
     @apply mt-2 w-full bg-transparent;
@@ -165,10 +198,20 @@
     @apply flex flex-wrap gap-2;
   }
   .tabs button[aria-pressed="false"] {
-    @apply border border-line bg-white text-pine hover:bg-mint;
+    @apply border border-line bg-white text-brand hover:bg-brand-soft;
   }
   .tag {
-    @apply inline-flex w-fit items-center rounded-full bg-mint px-2.5 py-1 text-xs font-bold text-pine capitalize;
+    @apply inline-flex w-fit items-center rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand capitalize;
+  }
+  .tag::first-letter {
+    text-transform: uppercase;
+  }
+  .tag[data-status]::before {
+    content: "";
+    @apply mr-1.5 size-1.5 shrink-0 rounded-full bg-current;
+  }
+  .tag[data-status="completed"] {
+    @apply bg-zinc-100 text-zinc-700;
   }
   .tag[data-status="pending"],
   .tag[data-status="requested"],
@@ -188,10 +231,10 @@
     @apply rounded-lg bg-paper px-2.5 py-1 text-xs font-bold text-muted;
   }
   .worker-profile {
-    @apply fixed inset-0 m-auto max-h-[85dvh] w-[min(42rem,calc(100%_-_2rem))] space-y-4 overflow-auto overscroll-contain rounded-2xl border border-line bg-white p-4 text-ink shadow-xl sm:p-6;
+    @apply fixed inset-0 m-auto max-h-[85dvh] w-[min(42rem,calc(100%_-_2rem))] space-y-4 overflow-auto overscroll-contain rounded-panel border border-line bg-white p-4 text-ink shadow-xl sm:p-6;
   }
   .worker-profile::backdrop {
-    @apply bg-ink/60;
+    @apply bg-ink/35 backdrop-blur-sm;
   }
   .customer-review + .customer-review {
     @apply mt-4 border-t border-line pt-4;
@@ -211,21 +254,21 @@
     @apply mt-0;
   }
   .empty {
-    @apply rounded-2xl border border-dashed border-line bg-white/60 px-4 py-6 text-sm text-muted sm:px-6;
+    @apply rounded-panel bg-white shadow-panel px-4 py-6 text-sm text-muted sm:px-6;
   }
   .error,
   .notice {
-    @apply my-3 rounded-xl border px-3 py-2.5 text-sm font-medium break-words;
+    @apply my-3 rounded-control border px-3 py-2.5 text-sm font-medium break-words;
   }
   .error {
     @apply border-red-200 bg-red-50 whitespace-pre-line text-red-800;
   }
   .notice {
-    @apply border-line bg-mint text-pine-deep;
+    @apply border-line bg-brand-soft text-brand-deep;
   }
   .resolution,
   .booking-fields {
-    @apply my-3 min-w-0 space-y-2 rounded-xl border border-line bg-paper p-3 sm:p-4;
+    @apply my-3 min-w-0 space-y-2 rounded-control border border-line bg-paper p-3 sm:p-4;
     overflow-wrap: anywhere;
   }
   .booking-fields .booking-fields {
@@ -245,7 +288,7 @@
     @apply my-2 flex gap-2 overflow-x-auto pb-1;
   }
   .portfolio-photo {
-    @apply block w-36 shrink-0 overflow-hidden rounded-xl bg-mint sm:w-48;
+    @apply block w-36 shrink-0 overflow-hidden rounded-control bg-brand-soft sm:w-48;
   }
   .portfolio-photo img {
     @apply aspect-[4/3] h-auto w-full object-cover;
@@ -254,12 +297,54 @@
 
 @layer components {
   button.calendar-day {
-    @apply flex min-w-0 flex-col items-center gap-1 rounded-xl border border-line bg-white px-0 py-2 text-xs text-pine;
+    @apply flex min-w-0 flex-col items-center gap-1 rounded-control border border-line bg-white px-0 py-2 text-xs text-brand;
   }
   button.calendar-day strong {
     @apply text-base;
   }
   button.calendar-day[aria-pressed="true"] {
-    @apply border-pine bg-pine text-white;
+    @apply border-brand bg-brand text-white;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .choice, .cta, .nav-link, .welcome a, .categories svg) {
+    transition:
+      scale 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.18s,
+      color 0.18s,
+      box-shadow 0.2s,
+      border-color 0.2s;
+  }
+  :is(button:enabled, .choice, .cta, .nav-link, .welcome a):active {
+    scale: 0.974;
+    transition-duration: 75ms;
+  }
+  :is(input, textarea, select) {
+    transition:
+      border-color 0.18s,
+      outline-color 0.18s;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    :is(.terms, .booking-records details)::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        content-visibility 0.28s allow-discrete;
+    }
+    :is(.terms, .booking-records details)[open]::details-content {
+      height: auto;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

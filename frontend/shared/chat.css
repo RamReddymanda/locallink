@@ -1,0 +1,300 @@
+.application:has(#booking-chat) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-bottom: calc(65px + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .application:has(#booking-chat) {
+    padding-bottom: 0;
+  }
+}
+.application:has(#booking-chat) main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+}
+#booking-chat {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+}
+#booking-chat [hidden] {
+  display: none;
+}
+#booking-chat svg {
+  flex-shrink: 0;
+}
+#booking-chat button {
+  border-radius: var(--radius-control);
+}
+#booking-chat input,
+#booking-chat select,
+#booking-chat textarea {
+  min-width: 0;
+  background: white;
+  font-size: 16px;
+}
+#booking-chat p {
+  color: var(--color-ink);
+  line-height: 1.5;
+}
+.chat-toolbar,
+.composer,
+.chat-match,
+.reply,
+#visit-editor {
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+.chat-toolbar,
+.composer,
+.match-price,
+.assistant-label,
+.match-title,
+.chat-match p,
+.chat-choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-toolbar {
+  padding: 3px 6px;
+}
+#booking-chat .chat-toolbar button {
+  background: white;
+  color: var(--color-brand);
+  padding: 6px 10px;
+  min-width: 44px;
+}
+#booking-chat .chat-toolbar button:hover {
+  background: var(--color-brand-soft);
+}
+.visit-toggle {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 12px;
+}
+.visit-toggle span {
+  min-width: 0;
+  flex: 1;
+  color: var(--color-ink);
+}
+.visit-toggle small {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.visit-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.chat-thread,
+.editor-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+}
+.chat-thread {
+  position: relative;
+  padding: 8px 4px 16px;
+}
+.chat-thread > * + * {
+  margin-top: 10px;
+}
+.assistant-label,
+.match-title {
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--color-brand);
+}
+.assistant-label svg {
+  background: var(--color-brand-soft);
+  padding: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 11px;
+}
+.reply,
+.sent {
+  width: fit-content;
+  max-width: 90%;
+  padding: 11px 15px;
+  border-radius: 18px 18px 18px 4px;
+}
+#booking-chat .sent {
+  background: var(--color-brand);
+  color: white;
+  margin-left: auto;
+  border-radius: 18px 18px 4px;
+}
+.chat-choices {
+  flex-wrap: wrap;
+}
+#booking-chat .chat-choices button {
+  background: white;
+  border: 1px solid color-mix(in srgb, var(--color-brand) 24%, white);
+  color: var(--color-brand);
+  border-radius: 24px;
+  padding: 8px 14px;
+}
+#booking-chat .chat-choices button:hover {
+  background: var(--color-brand-soft);
+}
+.composer {
+  padding: 6px;
+  border-radius: 28px;
+  gap: 4px;
+  box-shadow: 0 3px 14px #21143510;
+}
+#booking-chat .composer input {
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  padding: 8px;
+}
+.composer button {
+  width: 44px;
+  flex-shrink: 0;
+  padding: 0;
+}
+#booking-chat .composer button:disabled {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  opacity: 1;
+}
+#visit-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.editor-body {
+  padding: 14px;
+}
+.editor-body > details {
+  margin: 6px 0 12px;
+}
+.editor-body > details[open] {
+  display: grid;
+  gap: 12px;
+}
+.editor-action {
+  padding: 10px 14px;
+  border-top: 1px solid var(--color-line);
+  font-size: 13px;
+}
+.editor-action p {
+  margin-bottom: 6px;
+}
+.editor-action button,
+.chat-match button {
+  width: 100%;
+}
+.chat-match {
+  padding: 14px 16px;
+  border-color: color-mix(in srgb, var(--color-brand) 18%, white);
+  max-width: 540px;
+}
+.match-title h3 {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.match-price {
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.match-title + .match-price {
+  margin-top: 8px;
+  color: var(--color-ink);
+  font-size: 18px;
+}
+.match-price strong:last-child {
+  color: var(--color-brand);
+}
+.chat-match p {
+  font-size: 14px;
+  margin-top: 7px;
+}
+.chat-match p svg {
+  color: var(--color-muted);
+}
+.chat-match details {
+  margin: 6px 0;
+  border-top: 1px solid var(--color-line);
+}
+.chat-match details[open] {
+  padding-bottom: 10px;
+}
+.chat-match small {
+  display: block;
+  text-align: center;
+  margin-top: 6px;
+}
+#booking-chat .error button {
+  display: block;
+  margin-top: 8px;
+}
+@media (min-width: 768px) {
+  .application:has(#booking-chat) main {
+    padding: 22px 28px;
+  }
+  .chat-thread {
+    padding: 14px 8px;
+  }
+  .chat-match {
+    padding: 20px;
+  }
+  .reply,
+  .sent {
+    max-width: 80%;
+  }
+}
+
+#booking-chat .composer button {
+  border-radius: 50%;
+}
+#booking-chat .composer input:focus {
+  outline: none;
+}
+.composer:focus-within {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit-toggle svg:last-child {
+    transition: transform 0.25s ease;
+  }
+  .reply,
+  .sent,
+  .chat-match,
+  #visit-editor,
+  .chat-choices {
+    animation: chat-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: bottom left;
+  }
+  .sent {
+    transform-origin: bottom right;
+  }
+  @keyframes chat-in {
+    from {
+      opacity: 0.25;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}

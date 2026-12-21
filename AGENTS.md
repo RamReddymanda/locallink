@@ -23,6 +23,8 @@ The FastAPI entry point is `locallink/main.py`. Roles, catalog, publishing and r
 
 ## Local Link engineering rules
 
+The screen maps live in `frontend/customer/routes.jsx` and `frontend/workspace/routes.jsx`. Shared navigation and session guards live in `frontend/shared/Shell.jsx` and `frontend/shared/App.jsx`. See `Appointment.jsx` for booking requests, `History.jsx` for booking actions, quotes and notifications, and `Booking.jsx` for calendar and listing controls. The production build generates site-scoped manifests and workers from `frontend/vite.config.js`, `frontend/public/` and `frontend/sw.js`. See the README browser workflow commands for `tests/navigation.spec.js`.
+
 - Approve skill listings independently. Only approved and active listings are eligible. Keep certificate files and private contact details behind server-side authorization.
 - Manual search, Auto-match and the AI assistant use the same matching and booking rules. Apply eligibility before ranking. Respect inclusive price and experience limits, full coverage for a fixed appointment, and the difference between hourly rates, visit fees and comparable totals.
 - The server supplies actual availability, price and booking status. The assistant asks for missing details and submits only with the authorization defined in the requirements. Revalidate changed time or price before submitting.

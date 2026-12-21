@@ -89,7 +89,7 @@ export function WorkCalendar({
               <span>{dayLabel(day, { weekday: "short" })}</span>
               <strong>{Number(day.slice(-2))}</strong>
               <span className="flex h-2 gap-1">
-                {free && <i className="size-2 rounded-full bg-emerald-400" />}
+                {free && <i className="size-2 rounded-full bg-current" />}
                 {reserved && (
                   <i className="size-2 rounded-full bg-orange-400" />
                 )}
@@ -99,7 +99,7 @@ export function WorkCalendar({
         })}
       </div>
       <div className="flex items-center gap-2 text-xs font-bold">
-        <span className="size-2 rounded-full bg-emerald-400" /> Available{" "}
+        <span className="size-2 rounded-full bg-brand" /> Available{" "}
         <span className="ml-3 size-2 rounded-full bg-orange-400" /> Booked
       </div>
       <h4 aria-live="polite">
@@ -132,7 +132,7 @@ export function WorkCalendar({
               o.free_slots.map((f) => (
                 <p
                   key={f.starts_at}
-                  className="rounded-lg bg-mint p-2 text-pine"
+                  className="rounded-lg bg-brand-soft p-2 text-brand"
                 >
                   Available · {time(f.starts_at)} – {time(f.ends_at)}
                 </p>

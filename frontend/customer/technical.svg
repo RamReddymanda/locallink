@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 80" fill="none">
+<defs>
+<linearGradient id="display" x2=".7" y2="1"><stop stop-color="#8ccaff"/><stop offset=".52" stop-color="#478ef5"/><stop offset="1" stop-color="#3657c9"/></linearGradient>
+<linearGradient id="metal" x2=".2" y2="1"><stop stop-color="#62627b"/><stop offset="1" stop-color="#222234"/></linearGradient>
+<linearGradient id="bolt" x2=".25" y2="1"><stop stop-color="#fff8ab"/><stop offset=".6" stop-color="#ffd054"/><stop offset="1" stop-color="#ff9227"/></linearGradient>
+</defs>
+<g transform="rotate(-5 46 42)">
+<rect x="11" y="11" width="70" height="51" rx="7" fill="url(#metal)"/>
+<rect x="15" y="15" width="62" height="43" rx="4" fill="url(#display)"/>
+<path d="M15 45q18-27 41-15T77 20v34q0 4-4 4H19q-4 0-4-4z" fill="#e3f7ff" opacity=".2"/>
+<path d="M4 61h84v3q0 5-7 5H11q-7 0-7-5z" fill="#757994"/>
+<path d="M4 60h84v3q0 3-7 3H11q-7 0-7-3z" fill="#cad0e4"/>
+<path d="M35 60h22l-3 3H38z" fill="#7e879f"/>
+<path d="M53 17 32 40h11l-4 16 22-25H49z" fill="#d57b28" stroke="#d57b28" stroke-linejoin="round" stroke-width="3"/>
+<path d="M53 15 32 38h11l-4 16 22-25H49z" fill="url(#bolt)" stroke="#ffdf74" stroke-linejoin="round" stroke-width="2"/>
+</g></svg>

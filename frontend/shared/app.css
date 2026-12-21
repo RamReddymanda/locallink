@@ -1,0 +1,577 @@
+@reference "./style.css";
+@layer components {
+  .application,
+  .auth-screen {
+    --bar: 64px;
+
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+  .rail,
+  .appbar {
+    background-color: rgb(255 255 255 / 97%);
+    backdrop-filter: blur(22px) saturate(155%);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
+  }
+  .appbar > svg {
+    color: var(--color-brand);
+  }
+  .appbar .quiet {
+    @apply rounded-full bg-transparent text-ink hover:bg-paper;
+  }
+  .appbar .nav-link {
+    @apply rounded-full text-ink;
+  }
+  .appbar .lucide-arrow-left {
+    width: 23px;
+    height: 23px;
+  }
+  .appbar {
+    @apply sticky top-0 z-20 flex items-center gap-2 border-b border-line/80 px-4 sm:px-7;
+    min-height: calc(var(--bar) + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+  }
+  .appbar h1 {
+    @apply min-w-0 text-lg leading-tight sm:text-xl;
+  }
+  .appbar button {
+    @apply px-3;
+  }
+  .appbar .nav-link {
+    @apply px-2;
+  }
+  .application main,
+  .auth-screen main {
+    @apply mx-auto w-full max-w-3xl px-4 pt-5 outline-none sm:px-7 sm:pt-7;
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+  }
+  .application main.wide {
+    max-width: 1190px;
+  }
+  .rail {
+    @apply fixed inset-x-0 bottom-0 z-30 border-line/80;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .rail nav {
+    @apply relative isolate flex;
+    --item: 0;
+  }
+  .rail nav:has(a.active:nth-child(2)) {
+    --item: 1;
+  }
+  .rail nav:has(a.active:nth-child(3)) {
+    --item: 2;
+  }
+  .rail nav:has(a.active:nth-child(4)) {
+    --item: 3;
+  }
+  .rail nav:has(a.active:nth-child(5)) {
+    --item: 4;
+  }
+  .rail nav:has(a.active)::before {
+    content: "";
+    @apply absolute -z-10 rounded-full bg-brand-soft;
+    inset: 5px auto auto 0;
+    width: 20%;
+    height: 54px;
+    transform: translateX(calc(var(--item) * 100%)) scaleX(0.91);
+  }
+  .rail nav a {
+    @apply flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-brand;
+  }
+  .rail nav a.active {
+    @apply font-bold text-brand;
+  }
+  .rail nav a.active svg {
+    stroke-width: 2.25;
+  }
+  .rail .brand,
+  .rail-tools {
+    @apply hidden;
+  }
+  .rail {
+    @apply border-t;
+  }
+  .choice,
+  .provider {
+    @apply flex min-w-0 gap-3 border border-line/75 bg-white p-4 shadow-panel;
+    border-radius: var(--radius-panel);
+  }
+  .choice {
+    @apply items-center transition-colors hover:border-brand/40;
+  }
+  .choice > svg:last-child {
+    @apply shrink-0 text-muted;
+  }
+  .choice small {
+    @apply mt-0.5 text-[13px] text-muted;
+  }
+  .choice + .choice {
+    margin-top: 0.6rem;
+  }
+  .grid > .choice + .choice,
+  .categories > .choice + .choice {
+    margin-top: 0;
+  }
+  .symbol,
+  .avatar {
+    @apply grid size-11 shrink-0 place-items-center rounded-control;
+  }
+  .symbol:not([class*="bg-"]),
+  .avatar {
+    @apply bg-brand-soft text-brand;
+  }
+  .avatar {
+    @apply rounded-full text-sm font-bold;
+  }
+  .avatar[data-tone="1"] {
+    background: #ffe9d8;
+    color: #843f19;
+  }
+  .avatar[data-tone="2"] {
+    background: #deefff;
+    color: #1e4e81;
+  }
+  .avatar[data-tone="3"] {
+    background: #ffe1ed;
+    color: #8e345b;
+  }
+  .cta {
+    @apply my-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-brand px-5 text-sm font-bold text-white hover:bg-brand-deep;
+  }
+  .welcome {
+    @apply relative isolate flex items-center overflow-hidden rounded-[26px] p-5 text-ink sm:p-9;
+    background: linear-gradient(115deg, #eee9ff, #e1dbfb 50%, #faeada);
+  }
+  .welcome img {
+    @apply absolute inset-y-0 right-0 -z-10 h-full w-[56%] object-cover;
+    mask-image: linear-gradient(to right, transparent, black 48%);
+    object-position: center 22%;
+  }
+  .welcome h2 {
+    @apply mb-6 text-[clamp(1.35rem,6.7vw,1.875rem)] leading-[1.1] sm:text-4xl lg:text-[42px];
+    letter-spacing: -0.048em;
+  }
+  .welcome a {
+    @apply flex min-h-12 items-center gap-2.5 rounded-2xl bg-white px-4 text-sm font-medium text-muted sm:min-w-72 lg:min-w-96;
+    box-shadow:
+      0 2px 5px #2a174609,
+      0 6px 22px #2a174611;
+  }
+  .welcome a svg {
+    @apply text-ink;
+  }
+  .section-heading .nav-link {
+    @apply px-1 text-[13px] font-semibold text-brand;
+  }
+  .section-heading:has(.nav-link) {
+    @apply mb-2;
+  }
+  .categories,
+  .providers {
+    @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-3;
+  }
+  .categories {
+    @apply grid-cols-3;
+  }
+  .service-art {
+    @apply h-14 w-auto shrink-0;
+    filter: drop-shadow(0 4px 3px #27133721);
+  }
+  .provider {
+    @apply flex-col p-5;
+  }
+  .provider h3 {
+    @apply text-base leading-snug;
+  }
+  .provider h3 + p {
+    @apply -mt-2;
+  }
+  .provider .nav-link {
+    @apply bg-brand-soft text-brand hover:bg-brand hover:text-white;
+  }
+  .sheet {
+    @apply fixed inset-x-0 bottom-0 top-auto mx-auto w-full max-w-lg space-y-3 overflow-auto rounded-t-3xl bg-white p-5 pt-3 text-ink;
+    max-height: 90dvh;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  .sheet::backdrop {
+    background: #1d1b2459;
+    backdrop-filter: blur(5px);
+  }
+  .sheet .quiet {
+    @apply bg-paper text-ink hover:bg-line;
+  }
+  .toast {
+    @apply fixed left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-control bg-ink px-5 py-3 text-sm text-white shadow-lg;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .sticky-action {
+    @apply sticky z-10 shadow-lg;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  .tabs {
+    @apply gap-1;
+  }
+  .tabs button {
+    @apply px-2.5 text-xs sm:text-sm;
+  }
+  .appbar .caption {
+    display: none;
+  }
+  .application form > * {
+    min-width: 0;
+  }
+  .rail-tools a,
+  .appbar a {
+    min-width: 44px;
+  }
+  @media (min-width: 640px) and (max-width: 900px) {
+    .categories .choice {
+      flex-direction: column;
+      align-items: start;
+    }
+    .categories .choice > div {
+      max-width: 100%;
+    }
+    .categories small {
+      white-space: normal;
+    }
+  }
+  @media (max-width: 639px) {
+    .categories {
+      gap: 9px;
+    }
+    .categories .choice > div {
+      max-width: 100%;
+    }
+    .categories .choice {
+      @apply flex-col gap-1.5 rounded-[18px] px-1 py-3 text-center text-[13px];
+    }
+    .appbar .nav-link span:not(.absolute),
+    .appbar .nav-link svg + span + svg {
+      display: none;
+    }
+    .categories strong {
+      overflow-wrap: anywhere;
+    }
+    .auth-screen .brand {
+      font-size: 16px;
+    }
+    .appbar {
+      padding-inline: 10px;
+    }
+    .welcome {
+      padding: 24px 16px 16px;
+    }
+    .welcome img {
+      width: 53%;
+      mask-image: linear-gradient(to right, transparent, black 42%);
+    }
+    .welcome > div {
+      width: 100%;
+    }
+    .welcome a {
+      font-size: 13px;
+      padding-inline: 12px;
+    }
+  }
+  @media (min-width: 768px) {
+    .application {
+      --side: 78px;
+      padding-left: var(--side);
+    }
+    .rail {
+      @apply inset-y-0 right-auto flex flex-col gap-6 overflow-y-auto border-t-0 border-r px-3 py-4;
+      width: var(--side);
+    }
+    .rail nav,
+    .rail-tools {
+      @apply flex flex-col gap-1;
+    }
+    .rail-tools {
+      @apply mt-auto;
+    }
+    .rail .brand {
+      @apply flex self-center text-[0px] gap-0;
+    }
+    .rail nav a,
+    .rail-tools a {
+      @apply min-h-12 flex-none flex-row gap-3 rounded-control text-sm;
+    }
+    .rail nav:has(a.active)::before {
+      top: 0;
+      width: 100%;
+      height: 3rem;
+      border-radius: var(--radius-control);
+      transform: translateY(calc(var(--item) * (3rem + 0.25rem)));
+    }
+    .rail nav span,
+    .rail-tools span,
+    .rail-tools svg:last-child {
+      display: none;
+    }
+    .sticky-action,
+    .toast {
+      bottom: 1.5rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .application:not(.compact) {
+      --side: 234px;
+    }
+    .application:not(.compact) .rail .brand {
+      @apply ml-3 self-start gap-2 text-xl;
+    }
+    .application:not(.compact) .rail nav a,
+    .application:not(.compact) .rail-tools a {
+      @apply justify-start px-4;
+    }
+    .application:not(.compact) .rail span,
+    .application:not(.compact) .rail-tools svg:last-child {
+      display: inline;
+    }
+    .application:not(.compact) .rail .brand span {
+      display: grid;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rail nav::before {
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sheet[open] {
+      animation: sheet-in 0.38s cubic-bezier(0.19, 1, 0.3, 1);
+    }
+    .sheet[open]::backdrop,
+    .worker-profile[open]::backdrop {
+      animation: fade-in 0.24s ease-out;
+    }
+    .toast,
+    .worker-profile[open] {
+      animation: float-in 0.28s cubic-bezier(0.2, 0.85, 0.27, 1.12);
+    }
+    .service-art {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (hover: hover) {
+      .choice:hover .service-art {
+        transform: translateY(-3px) rotate(-3deg);
+      }
+      .choice:hover,
+      .welcome a:hover {
+        box-shadow: 0 4px 18px -5px #24145225;
+      }
+    }
+    @keyframes fade-in {
+      from {
+        opacity: 0;
+      }
+    }
+    @keyframes sheet-in {
+      from {
+        transform: translateY(100%);
+      }
+    }
+    @keyframes float-in {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+      }
+    }
+  }
+}
+
+@layer components {
+  .booking-detail {
+    @apply grid min-w-0 gap-3;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .booking-detail > button,
+  .booking-detail > .cta {
+    @apply m-0 min-h-12 w-full;
+  }
+  .booking-detail > .cancel-action {
+    @apply border border-line bg-white text-red-700 hover:border-red-200 hover:bg-red-50;
+  }
+  .booking-detail > label:has(input[type="checkbox"]) {
+    @apply flex items-center gap-3;
+  }
+  .booking-list {
+    @apply space-y-4;
+  }
+  .booking-list h2 {
+    @apply text-2xl sm:text-3xl;
+  }
+  .booking-filters {
+    @apply flex gap-0.5 overflow-x-auto rounded-2xl bg-[#eae9ee] p-1;
+  }
+  .booking-filters button:first-child {
+    min-width: 44px;
+  }
+  .booking-filters button {
+    @apply min-w-fit flex-auto rounded-xl bg-transparent px-1.5 text-[12px] font-semibold text-muted outline-offset-[-2px] sm:px-3 sm:text-sm;
+  }
+  @media (max-width: 375px) {
+    .booking-filters button {
+      @apply px-1 text-[11px];
+    }
+    .booking-filters button:first-child {
+      @apply min-w-9;
+    }
+  }
+  .booking-filters button[aria-pressed="true"] {
+    @apply bg-white text-ink shadow-sm;
+  }
+  .booking-row {
+    @apply grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 rounded-panel border border-line/75 bg-white p-4 text-left font-normal text-ink shadow-panel hover:border-brand/40 hover:bg-white sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-5 sm:p-5;
+  }
+  .booking-row time {
+    @apply grid min-w-13 place-items-center self-start rounded-2xl bg-brand-soft px-2 py-2 text-[11px] leading-tight font-semibold text-brand-deep uppercase max-sm:row-span-2;
+  }
+  .booking-row time strong {
+    @apply my-0.5 text-2xl leading-none font-extrabold tracking-tight;
+  }
+  .booking-row time span:last-child {
+    @apply font-medium;
+  }
+  .booking-info {
+    @apply grid gap-0.5 text-[15px] leading-snug;
+    overflow-wrap: anywhere;
+  }
+  .booking-info small {
+    @apply text-[13px];
+  }
+  .booking-row .tag {
+    @apply max-w-full max-sm:col-start-2 max-sm:row-start-2 sm:max-w-40;
+  }
+  .booking-row svg {
+    @apply text-muted max-sm:row-span-2 max-sm:col-start-3 max-sm:row-start-1;
+  }
+  .visit-overview {
+    @apply space-y-4;
+  }
+  .booking-reference,
+  .visit-facts p,
+  .next-step,
+  .terms summary,
+  .booking-records summary {
+    @apply flex items-center gap-2;
+  }
+  .booking-reference {
+    @apply text-[13px] font-semibold text-muted;
+  }
+  .visit-facts {
+    @apply grid gap-2.5 text-sm sm:grid-cols-2 sm:gap-3;
+  }
+  .visit-facts svg,
+  .next-step svg,
+  .booking-detail summary svg {
+    @apply size-[18px] shrink-0 text-muted;
+  }
+  .job-note,
+  .visit-price,
+  .terms {
+    @apply border-t border-line pt-3;
+  }
+  .job-note h3 {
+    @apply mb-1 font-sans text-sm tracking-normal text-muted;
+  }
+  .job-note p {
+    @apply whitespace-pre-wrap;
+  }
+  .visit-price .card-top {
+    @apply text-ink;
+  }
+  .visit-price strong:last-child {
+    @apply font-display text-lg font-extrabold text-brand;
+  }
+  .visit-price small,
+  .event-list small {
+    @apply block;
+  }
+  .next-step {
+    @apply items-start rounded-control bg-brand-soft p-3 text-sm text-brand-deep;
+  }
+  .next-step svg {
+    @apply mt-0.5 text-brand;
+  }
+  .next-step p {
+    @apply mt-0.5 text-[13px];
+  }
+  .terms {
+    @apply pt-0;
+  }
+  .visit-overview:has(.terms) {
+    @apply pb-1;
+  }
+  .booking-records,
+  .booking-detail > .quote-summary,
+  .booking-detail > .booking-fields,
+  .booking-detail > details,
+  .booking-detail > form {
+    @apply m-0 rounded-panel border border-line bg-white px-4 shadow-panel sm:px-6;
+  }
+  .booking-detail > form,
+  .booking-detail > .booking-fields,
+  .booking-detail > .quote-summary {
+    @apply py-4;
+  }
+  .booking-detail > .quote-summary {
+    border-color: color-mix(in srgb, var(--color-brand) 18%, white);
+  }
+  .booking-records:empty {
+    display: none;
+  }
+  .booking-records details + details {
+    @apply border-t border-line;
+  }
+  .booking-records summary {
+    @apply min-h-13;
+  }
+  .booking-records summary,
+  .terms summary {
+    @apply list-none text-ink;
+  }
+  .booking-records summary::-webkit-details-marker,
+  .terms summary::-webkit-details-marker {
+    display: none;
+  }
+  .booking-detail summary svg:last-child {
+    @apply ml-auto text-muted transition-transform motion-reduce:transition-none;
+  }
+  .booking-detail details[open] > summary svg:last-child {
+    transform: rotate(180deg);
+  }
+  .quote-summary {
+    @apply min-w-0 space-y-2 pb-4 text-sm;
+  }
+  .quote-summary + .quote-summary {
+    @apply border-t border-line pt-4;
+  }
+  .quote-summary h4 {
+    @apply font-bold capitalize text-ink;
+  }
+  .quote-summary h4 strong {
+    @apply text-base text-brand;
+  }
+  .quote-summary p {
+    @apply text-muted;
+  }
+  .quote-summary ul {
+    @apply rounded-control bg-paper p-3;
+  }
+  .event-list {
+    @apply ml-2 pb-3 text-sm;
+  }
+  .event-list li {
+    @apply relative border-l border-line py-2 pl-5;
+  }
+  .event-list li:before {
+    content: "";
+    @apply absolute top-3.5 -left-1 size-2 rounded-full bg-brand;
+  }
+  .event-list strong {
+    @apply capitalize;
+  }
+}

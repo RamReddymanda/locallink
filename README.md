@@ -120,6 +120,20 @@ For **Auto-match**, fill out **Find an appointment**, choose lowest price or mos
 
 ## Check and build
 
+### Browser workflows and installation
+
+The customer and workspace builds each own their routes, manifest and service worker. Open `/customer/` or `/workspace/` from the FastAPI production build over HTTPS or localhost. Use the browser's install action or **Profile → Install this app** when offered. The offline shell caches build assets only. Sign-in, availability and booking actions require a connection. Reloading a partially completed request returns to the form because private drafts and offer tokens stay in memory.
+
+After the Python and npm setup above, run the following in PowerShell with Google Chrome installed. Playwright starts a temporary FastAPI server on port 8130 using a disposable SQLite database and fictional accounts.
+
+```powershell
+npm.cmd run build
+$env:Path = (Resolve-Path .venv\Scripts).Path + ';' + $env:Path
+node_modules\.bin\playwright.cmd test --reporter=list
+```
+
+### API and chat checks
+
 Run `node --test tests/chat.test.js` for chat interpretation and consent, and `python -m pytest tests/test_assisted_booking.py` in the project environment for assisted booking API scenarios.
 
 The login and onboarding API tests call FastAPI directly and use a temporary SQLite database. Run them independently of the frontend build and PostgreSQL service.

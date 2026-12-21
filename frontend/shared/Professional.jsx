@@ -1,3 +1,5 @@
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Skeleton, toast } from "./Shell";
 import { Section } from "./components/layout";
 import { Button, Alert } from "./components/ui";
 import React, { useEffect, useState } from "react";
@@ -6,22 +8,89 @@ import { Input as Field } from "./components/ui";
 import { ListingCard } from "./components/booking/ListingCard";
 import { ListingBookingFields, ProfessionalBooking } from "./Booking";
 
-export function Professional({ catalog, onUnread }) {
-  const [listings, setListings] = useState([]);
-  const [categoryId, setCategoryId] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [areas, setAreas] = useState([]);
-  const [areaIds, setAreaIds] = useState([]);
-  const [prices, setPrices] = useState([]);
-  const category = catalog.find((c) => c.id === Number(categoryId));
+export function Professional({ catalog, mode }) {
+  const { id } = useParams(),
+    navigate = useNavigate();
+  const [listings, setListings] = useState(null),
+    [error, setError] = useState("");
   async function refresh() {
     setListings((await api.get("/professional/listings")).data);
   }
   useEffect(() => {
     refresh().catch((e) => setError(e.message));
+  }, []);
+  if (error) return <Alert error>{error}</Alert>;
+  if (!listings) return <Skeleton />;
+  if (mode === "calendar") return <ProfessionalBooking listings={listings} />;
+  const listing = listings.find((l) => String(l.id) === id);
+  if (id && !listing) return <Alert error>Listing unavailable</Alert>;
+  if (mode === "proofs")
+    return (
+      <ListingCard listing={listing}>
+        <ProofUpload listingId={listing.id} refresh={refresh} />
+      </ListingCard>
+    );
+  if (mode === "form")
+    return (
+      <SkillForm
+        key={id || "new"}
+        listing={listing}
+        catalog={catalog}
+        saved={() => {
+          toast("Submitted for review");
+          navigate("/professional/skills", { replace: true });
+          refresh().catch((e) => setError(e.message));
+        }}
+      />
+    );
+  return (
+    <>
+      <Link className="cta" to="/professional/skills/new">
+        + Add skill
+      </Link>
+      <section
+        id="my-listings"
+        tabIndex={-1}
+        aria-labelledby="my-listings-title"
+        className="space-y-3"
+      >
+        <h2 id="my-listings-title">Your listings</h2>
+        <p>
+          Each skill is reviewed independently. Changes return a listing to
+          review.
+        </p>
+        {!listings.length && (
+          <p className="empty">Your first listing starts here.</p>
+        )}
+        {listings.map((l) => (
+          <ListingCard key={l.id} listing={l}>
+            <div className="flex flex-wrap gap-2">
+              <Link className="nav-link" to={l.id + "/edit"}>
+                Edit and resubmit
+              </Link>
+              <Link className="nav-link" to={l.id + "/proofs"}>
+                Photos & certificates
+              </Link>
+            </div>
+          </ListingCard>
+        ))}
+      </section>
+    </>
+  );
+}
+function SkillForm({ listing, catalog, saved }) {
+  const editing = listing?.id;
+  const [categoryId, setCategoryId] = useState(
+    String(listing?.category_id || ""),
+  );
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [areas, setAreas] = useState([]);
+  const [areaIds, setAreaIds] = useState(listing?.service_area_ids || []);
+  const [prices, setPrices] = useState(listing?.price_options || []);
+  const category = catalog.find((c) => c.id === Number(categoryId));
+  useEffect(() => {
     api
       .get("/service-areas")
       .then(({ data }) => setAreas(data))
@@ -64,13 +133,7 @@ export function Professional({ catalog, onUnread }) {
           : "/professional/listings",
         data,
       });
-      form.reset();
-      setEditing(null);
-      setCategoryId("");
-      setAreaIds([]);
-      setPrices([]);
-      setNotice("Your listing was submitted for review.");
-      await refresh();
+      saved();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -94,172 +157,127 @@ export function Professional({ catalog, onUnread }) {
     }
   }
   return (
-    <div className="workspace-grid">
-      <Section>
-        <h2>{editing ? "Edit skill listing" : "Submit a skill listing"}</h2>
-        <p className="text-sm">
-          Add the details customers need to choose your service.
-        </p>
-        <form id="listing-form" onSubmit={submit}>
-          <Field
-            label="Listing title"
-            name="title"
-            placeholder="Maths tutoring for school students"
+    <Section>
+      <h2>{editing ? "Edit skill listing" : "Submit a skill listing"}</h2>
+      <p className="text-sm">
+        Add the details customers need to choose your service.
+      </p>
+      <form id="listing-form" onSubmit={submit}>
+        <Field
+          label="Listing title"
+          name="title"
+          defaultValue={listing?.title}
+          placeholder="Maths tutoring for school students"
+          required
+          minLength={2}
+          maxLength={120}
+        />
+        <label>
+          Category
+          <select
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
             required
-            minLength={2}
+          >
+            <option value="">Choose a category</option>
+            {catalog.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {category && (
+          <fieldset key={category.id}>
+            <legend>Services you offer</legend>
+            {category.services.map((s) => (
+              <label className="checkbox" key={s.id}>
+                <input
+                  type="checkbox"
+                  name="service_ids"
+                  defaultChecked={listing?.services.some(
+                    (item) => item.id === s.id,
+                  )}
+                  value={s.id}
+                />
+                {s.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <Field
+          label="Missing a service? Add custom names, separated by commas"
+          name="custom_services"
+          defaultValue={listing?.custom_services.join(", ")}
+          placeholder="Advanced algebra, Exam preparation"
+        />
+        <label>
+          Description
+          <textarea
+            name="description"
+            defaultValue={listing?.description}
+            required
+            minLength={10}
+            maxLength={5000}
+          />
+        </label>
+        <div className="form-row">
+          <Field
+            label="Years of experience"
+            name="experience"
+            defaultValue={listing?.experience}
+            type="number"
+            min="0"
+            max="80"
+            required
+          />
+          <Field
+            label="Public area label (optional)"
+            name="area"
+            defaultValue={listing?.area}
+            placeholder="Warangal"
             maxLength={120}
           />
-          <label>
-            Category
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              required
-            >
-              <option value="">Choose a category</option>
-              {catalog.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {category && (
-            <fieldset key={category.id}>
-              <legend>Services you offer</legend>
-              {category.services.map((s) => (
-                <label className="checkbox" key={s.id}>
-                  <input type="checkbox" name="service_ids" value={s.id} />
-                  {s.name}
-                </label>
-              ))}
-            </fieldset>
-          )}
+        </div>
+        <ListingBookingFields
+          areas={areas}
+          areaIds={areaIds}
+          setAreaIds={setAreaIds}
+          prices={prices}
+          setPrices={setPrices}
+          services={category?.services ?? []}
+        />
+        <label>
+          What is included and other service details
+          <textarea
+            name="details"
+            defaultValue={listing?.details}
+            maxLength={3000}
+            placeholder="For example, parts are charged separately."
+          />
+        </label>
+        <Button disabled={busy}>
+          {busy ? "Please wait…" : "Submit for review →"}
+        </Button>
+      </form>
+      <details>
+        <summary>Suggest a missing category</summary>
+        <form onSubmit={suggest}>
           <Field
-            label="Missing a service? Add custom names, separated by commas"
-            name="custom_services"
-            placeholder="Advanced algebra, Exam preparation"
+            label="Category name"
+            name="name"
+            minLength={2}
+            maxLength={120}
+            required
           />
-          <label>
-            Description
-            <textarea
-              name="description"
-              required
-              minLength={10}
-              maxLength={5000}
-            />
-          </label>
-          <div className="form-row">
-            <Field
-              label="Years of experience"
-              name="experience"
-              type="number"
-              min="0"
-              max="80"
-              required
-            />
-            <Field
-              label="Public area label (optional)"
-              name="area"
-              placeholder="Warangal"
-              maxLength={120}
-            />
-          </div>
-          <ListingBookingFields
-            areas={areas}
-            areaIds={areaIds}
-            setAreaIds={setAreaIds}
-            prices={prices}
-            setPrices={setPrices}
-            services={category?.services ?? []}
-          />
-          <label>
-            What is included and other service details
-            <textarea
-              name="details"
-              maxLength={3000}
-              placeholder="For example, parts are charged separately."
-            />
-          </label>
-          <Button disabled={busy}>
-            {busy ? "Please wait…" : "Submit for review →"}
-          </Button>
+          <Button disabled={busy}>Send suggestion</Button>
         </form>
-        <details>
-          <summary>Suggest a missing category</summary>
-          <form onSubmit={suggest}>
-            <Field
-              label="Category name"
-              name="name"
-              minLength={2}
-              maxLength={120}
-              required
-            />
-            <Button disabled={busy}>Send suggestion</Button>
-          </form>
-        </details>
-        {error && <Alert error>{error}</Alert>}
-        {notice && <Alert>{notice}</Alert>}
-      </Section>
-      <section
-        id="my-listings"
-        tabIndex={-1}
-        aria-labelledby="my-listings-title"
-        className="space-y-3"
-      >
-        <h2 id="my-listings-title">Your listings</h2>
-        <p>
-          Each skill is reviewed independently. Changes return a listing to
-          review.
-        </p>
-        {!listings.length && (
-          <p className="empty">Your first listing starts here.</p>
-        )}
-        {listings.map((l) => (
-          <ListingCard key={l.id} listing={l}>
-            <Button
-              className="quiet"
-              onClick={() => {
-                const form = document.getElementById("listing-form");
-                for (const name of [
-                  "title",
-                  "description",
-                  "experience",
-                  "area",
-                  "details",
-                ])
-                  form.elements[name].value = l[name];
-                form.elements.custom_services.value =
-                  l.custom_services.join(", ");
-                setCategoryId(String(l.category_id));
-                setEditing(l.id);
-                setAreaIds(l.service_area_ids);
-                setPrices(l.price_options);
-                setTimeout(
-                  () =>
-                    form
-                      .querySelectorAll("[name=service_ids]")
-                      .forEach((input) => {
-                        input.checked = l.services.some(
-                          (s) => s.id === Number(input.value),
-                        );
-                      }),
-                  0,
-                );
-                form.scrollIntoView({ behavior: "smooth" });
-              }}
-            >
-              Edit and resubmit
-            </Button>
-            <ProofUpload listingId={l.id} refresh={refresh} />
-          </ListingCard>
-        ))}
-      </section>
-      <ProfessionalBooking onUnread={onUnread} listings={listings} />
-    </div>
+      </details>
+      {error && <Alert error>{error}</Alert>}
+      {notice && <Alert>{notice}</Alert>}
+    </Section>
   );
 }
-
 function ProofUpload({ listingId, refresh }) {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");

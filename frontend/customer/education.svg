@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 80" fill="none">
+<defs>
+<linearGradient id="cap" x2=".8" y2="1"><stop stop-color="#8672e6"/><stop offset=".6" stop-color="#543cc1"/><stop offset="1" stop-color="#382190"/></linearGradient>
+<linearGradient id="book"><stop stop-color="#e55924"/><stop offset=".32" stop-color="#ff9365"/><stop offset="1" stop-color="#ffbd80"/></linearGradient>
+<linearGradient id="pages" x2="0" y2="1"><stop stop-color="#cecae3"/><stop offset=".6" stop-color="#fffdfa"/></linearGradient>
+</defs>
+<g transform="rotate(-7 48 46)">
+<rect x="13" y="54" width="67" height="17" rx="5" fill="url(#cap)"/>
+<path fill="url(#pages)" d="M34 57h45q-3 6 0 11H34a5.5 5.5 0 1 1 0-11"/>
+<rect x="18" y="40" width="66" height="16" rx="5" fill="url(#book)"/>
+<path fill="url(#pages)" d="M39 43h44q-3 4 0 10H39a5 5 0 1 1 0-10"/>
+<path fill="#f2534c" d="M63 48h9v14l-4.5-4-4.5 4z"/>
+<path fill="#291970" d="M23 25h47v15q-22 13-47 0z"/>
+<path fill="url(#cap)" stroke="#5c46ac" d="M6 22 46 7l41 15v3L46 40 6 25z"/>
+<path stroke="#ffc65b" stroke-width="2.5" d="m47 22 30 6v13"/>
+<circle cx="47" cy="22" r="3" fill="#ffda84"/>
+<path d="m73 46 2-10h4l2 10q-4 2-8 0" fill="#ec9d26"/>
+</g></svg>

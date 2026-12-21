@@ -1,7 +1,7 @@
 import { Button, Alert } from "./components/ui";
-import { Modal } from "./components/ui";
+
 import React, { useEffect, useState } from "react";
-import { Star, X } from "lucide-react";
+import { Star } from "lucide-react";
 import { api } from "./api";
 
 export function RatingSummary({ summary }) {
@@ -19,10 +19,14 @@ export function RatingSummary({ summary }) {
   );
 }
 
-export function WorkerProfile({ listingId, onClose }) {
+export function WorkerProfile({ listingId }) {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!/^\d+$/.test(listingId)) {
+      setError("Professional unavailable");
+      return;
+    }
     const controller = new AbortController();
 
     api
@@ -34,19 +38,9 @@ export function WorkerProfile({ listingId, onClose }) {
     return () => controller.abort();
   }, [listingId]);
   return (
-    <Modal
-      className="worker-profile"
-
-      onClose={onClose}
-      aria-labelledby="worker-name"
-    >
+    <section className="panel">
       <div className="card-top">
-        <h2 id="worker-name">{profile?.name || "Worker profile"}</h2>
-        <form method="dialog">
-          <Button className="quiet" aria-label="Close worker profile">
-            <X size={18} aria-hidden="true" /> Close
-          </Button>
-        </form>
+        <h2>{profile?.name || "Professional"} · Reviews</h2>
       </div>
       {error && <Alert error>{error}</Alert>}
       {!profile && !error && <p role="status">Loading reviews…</p>}
@@ -70,7 +64,7 @@ export function WorkerProfile({ listingId, onClose }) {
           ))}
         </section>
       ))}
-    </Modal>
+    </section>
   );
 }
 

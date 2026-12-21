@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from locallink.api import router
 from locallink.booking_api import router as booking_router
@@ -23,6 +24,28 @@ from locallink.portfolio import R2Portfolio
 
 logger = logging.getLogger(__name__)
 package_dir = Path(__file__).resolve().parent
+
+
+class SiteFiles(StaticFiles):
+    """Serve React routes without turning missing assets into successful HTML."""
+
+    async def get_response(self, path, scope):
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            parts = Path(path)
+            if (
+                exc.status_code != 404
+                or parts.suffix
+                or "assets" in parts.parts
+                or ".." in parts.parts
+                or "text/html" not in Request(scope).headers.get("accept", "")
+            ):
+                raise
+            response = await super().get_response("index.html", scope)
+        if response.media_type == "text/html" or path == "sw.js":
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 async def run_expiry(engine):
@@ -134,7 +157,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         site_dir = package_dir / "static" / site
         if site_dir.exists():
             application.mount(
-                "/" + site, StaticFiles(directory=site_dir, html=True), name=site
+                "/" + site, SiteFiles(directory=site_dir, html=True), name=site
             )
     return application
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="610" viewBox="0 0 960 610" role="img" aria-labelledby="title description">
   <title id="title">Local Link current system</title>
-  <desc id="description">Customer and workspace React sites connect to FastAPI. FastAPI handles identity, catalog, booking and reviews with PostgreSQL. The booking worker expires unanswered requests. A manual booking goes from listing approval through search, request, confirmation, completion and review.</desc>
+  <desc id="description">Customer and workspace React sites connect to FastAPI. FastAPI handles identity, catalog, booking, direct payment declarations and reviews with PostgreSQL. The booking worker expires unanswered requests. A booking goes from listing approval through search, request, confirmation, completion and review.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 10 5 0 10Z" fill="#49647b"/>
@@ -31,16 +31,16 @@
       <text x="646" y="416">Booking expiry worker</text>
     </g>
     <g font-size="16" fill="#365168">
-      <text x="56" y="161">Search, book, approve quotes, review</text>
+      <text x="56" y="161">Search · Auto-match · chat and voice · bookings</text>
       <text x="516" y="161">Publish skills and openings, manage jobs and approvals</text>
-      <text x="56" y="280">Shared sessions and role checks · catalog, listing approval and protected proofs</text>
-      <text x="56" y="305">Fixed-slot eligibility and ranking · booking and quote rules · notifications and reviews</text>
+      <text x="56" y="280">Separate site sessions · role and ownership checks · listing approval and private proofs</text>
+      <text x="56" y="305">Availability and ranking · quote approval · direct payment records · notifications and reviews</text>
       <text x="56" y="330">Rechecks the offer on submission and prevents overlapping confirmations</text>
-      <text x="56" y="442">Accounts, listings, proofs, openings, bookings, quotes and reviews</text>
+      <text x="56" y="442">Accounts, listings, openings, reservations, quotes and receipts</text>
       <text x="646" y="442">Expires unanswered requests</text>
     </g>
-    <text x="36" y="510" font-size="19" font-weight="700">Manual booking today</text>
+    <text x="36" y="510" font-size="19" font-weight="700">Booking lifecycle · reviews are available at completion</text>
     <rect x="36" y="527" width="888" height="55" rx="12" fill="#dcefe7"/>
-    <text x="56" y="561" font-size="16" font-weight="600">Approve skill → Find a fixed slot → Request → Accept or approve quote → Complete → Review</text>
+    <text x="56" y="561" font-size="16" font-weight="600">Approved skill → Match → Request → Confirm → Complete → Report payment → Confirm receipt</text>
   </g>
 </svg>

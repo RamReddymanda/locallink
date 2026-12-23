@@ -1,12 +1,22 @@
 # Local Link
 
-Local Link is a marketplace for finding and booking nearby professionals. The [product requirements](docs/requirements.md) define the customer, professional, and admin workflows.
+A parent needs a maths tutor for one hour. Which nearby tutor can cover the full hour, what will it cost, and has the tutor agreed? Local Link shows the price and available time together, then keeps a request pending until the professional accepts. Professionals can offer several independently reviewed skills on one calendar.
+
+[Try customer search](https://locallink-demo-k2ku.onrender.com/customer/search) · [Open the workspace](https://locallink-demo-k2ku.onrender.com/workspace/) · [Watch the demo](docs/locallink-demo.mp4) · [Review the submission](docs/submission.md) · [Codex evidence](docs/codex-evidence.md)
+
+Use fictional details in the public demo. Sign-in is required for booking. See [demo access](#public-demo) and the [product rules](docs/requirements.md). Local Link is free. Customers pay professionals outside the app.
+
+## Architecture
+
+![Customer and workspace sites share one booking service and database](docs/current-system.svg)
+
+Manual search, Auto-match and chat share [matching](locallink/matching.py) and [booking rules](locallink/bookings.py). Each site has its own session. Only the assigned professional can see the customer's visit address during a confirmed job. Completion unlocks reviews independently of the payment record.
 
 ## Stack
 
 - **Website:** Two independently built React and Vite sites, with shared UI and an Axios API client. Customer discovery lives at `/customer/`. Professional onboarding and admin review live at `/workspace/`. React state owns forms and URL parameters own filters. These workflows do not require Redux.
 - **Backend:** Python 3.13, FastAPI, and Uvicorn. Keep matching and booking logic in backend services shared by manual search, Auto-match, and the AI assistant.
-- **Database:** PostgreSQL 17 with SQLAlchemy, psycopg, and Alembic. Foreign keys and transactions fit the relationships between users, listings, bookings, and payments. For BKG-05 and AC-07, a future booking migration can use a PostgreSQL exclusion constraint on professional ID and a half-open appointment range, allowing adjacent bookings and preventing simultaneous confirmations from reserving overlapping slots. The initial migration enables `btree_gist` for that constraint.
+- **Database:** PostgreSQL 17 with SQLAlchemy, psycopg, and Alembic. Foreign keys and transactions fit the relationships between users, listings, bookings, and payments. The [booking migration](migrations/versions/0004_bookings.py) uses a PostgreSQL exclusion constraint to prevent overlapping reservations across skills while allowing adjacent appointments (BKG-05, AC-07).
 - **Development:** Docker Compose for a local database, pytest for smoke and integration tests, and Ruff for linting and formatting.
 
 ## Start locally

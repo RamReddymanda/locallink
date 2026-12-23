@@ -19,6 +19,7 @@ from locallink.booking_models import (
     BookingEvent,
     BookingReservation,
     BookingReview,
+    DirectPayment,
     ListingServiceArea,
     Notification,
     PriceOption,
@@ -210,6 +211,61 @@ def test_simultaneous_identical_submissions_create_one_request(migrated_db):
         assert list(db.scalars(select(Booking.id))) == [first["id"]]
         assert list(db.scalars(select(BookingEvent.kind))) == ["requested"]
         assert len(list(db.scalars(select(Notification.id)))) == 1
+
+
+def test_simultaneous_direct_payment_actions_are_recorded_once(migrated_db):
+    with migrated_db() as connection, Session(connection) as db:
+        (provider, customer, _), inputs = prepare_race(db)
+        criteria = inputs[0]
+        offer = search(db, criteria, "fixture")["priced_matches"][0]
+        result = create_booking(
+            db,
+            customer,
+            Submission(
+                **criteria.model_dump(),
+                visit_address="12 Fictional Lane",
+                option_id=offer["id"],
+                offer_token=offer["offer_token"],
+                action_key=uuid4().hex,
+            ),
+            "fixture",
+            24,
+        )
+        bid = result["id"]
+        booking = db.get(Booking, bid)
+        booking.status = "completed"
+        booking.completed_at = now()
+        booking.final_status = "approved"
+        db.commit()
+
+    for actor, action in [(customer, "report_payment"), (provider, "confirm_receipt")]:
+        barrier = Barrier(2)
+
+        def submit():
+            with migrated_db() as connection, Session(connection) as db:
+                barrier.wait(timeout=10)
+                try:
+                    act(
+                        db,
+                        actor,
+                        bid,
+                        action,
+                        Action(action_key=uuid4().hex),
+                        result["accepted_revision"],
+                    )
+                except HTTPException as error:
+                    return error.status_code
+                return 200
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(submit) for _ in range(2)]
+            assert sorted(f.result(timeout=15) for f in futures) == [200, 409]
+    with migrated_db() as connection, Session(connection) as db:
+        payment = db.scalars(select(DirectPayment)).one()
+        assert payment.amount == 250 and payment.confirmed_at
+        assert list(
+            db.scalars(select(BookingEvent.kind).order_by(BookingEvent.id))
+        ) == ["requested", "payment_reported", "receipt_confirmed"]
 
 
 def test_simultaneous_review_submissions_create_one_review(migrated_db):

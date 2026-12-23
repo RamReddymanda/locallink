@@ -84,13 +84,13 @@ Use a stable ordering for any remaining ties. An experience threshold filters re
 
 ## 6. Completion, payments, reviews and fees
 
-**Current release scope (2026-12-18).** Local Link is free to use. Defer customer checkout, direct-payment confirmation, professional joining fees, subscriptions, and platform fee collection. Keep booking estimates, quote approval, and completion amounts available as booking details. The payment and fee requirements below describe future work.
+**Current release scope (2026-12-21).** Local Link is free to use. Support direct payment reporting and receipt confirmation for completed work (PAY-01 and PAY-03). Money changes hands outside Local Link. In-app checkout, professional joining fees, subscriptions and platform fee collection remain deferred.
 
 | ID | Requirement |
 |---|---|
 | **PAY-01** | The professional records completed work and the final amount. If the amount differs from the agreed estimate or quote, keep the earlier terms in history and require customer approval of the exact revision before recording payment against the new amount. Estimates may vary with work or materials. The estimate notice explains the approval rule. |
 | **PAY-02** | Support in-app checkout and mark an in-app payment complete only after the payment service confirms it. Failed or retried attempts retain a clear status and must not record duplicate payments. The challenge build can demonstrate this with clearly labeled test-mode payments. |
-| **PAY-03** | For direct payment, let the customer record that they paid and the professional confirm receipt. Show pending confirmation until both actions are recorded. |
+| **PAY-03** | For direct payment, let the customer record that they paid and the professional confirm receipt. Show pending confirmation until both actions are recorded. Require a positive approved final amount. Record the full amount once against the accepted quote revision. Notify the other party at each step and keep the booking completed. These declarations do not verify a bank transfer. |
 | **REV-01** | The customer who booked can leave one rating and comment as soon as the job is marked complete, regardless of payment status. The customer can edit both fields. Attribute the review to the booked skill listing, show individual reviews grouped by listing on the worker profile, and show each listing's average rating and review count in search. |
 | **FEE-01** | Keep the work amount, customer payment, and platform fee as separate records. When enabled, fees are charged to the professional for eligible work and can apply to direct-payment and in-app jobs. Save the fee applied to each job so future rate changes preserve past amounts. Rates, eligible events and collection rules remain open. Disable fee assessment and collection until those decisions are made. |
 

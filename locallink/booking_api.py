@@ -409,6 +409,28 @@ def reject(
     return act(db, user.id, booking_id, "reject", data, revision)
 
 
+@router.post("/bookings/{booking_id}/direct-payment/{revision}/report")
+def report_payment(
+    booking_id: int,
+    revision: int,
+    data: Action,
+    user: User = Depends(customer),
+    db: Session = Depends(database),
+):
+    return act(db, user.id, booking_id, "report_payment", data, revision)
+
+
+@router.post("/bookings/{booking_id}/direct-payment/{revision}/confirm")
+def confirm_receipt(
+    booking_id: int,
+    revision: int,
+    data: Action,
+    user: User = Depends(professional),
+    db: Session = Depends(database),
+):
+    return act(db, user.id, booking_id, "confirm_receipt", data, revision)
+
+
 @router.post("/bookings/{booking_id}/complete")
 def complete(
     booking_id: int,

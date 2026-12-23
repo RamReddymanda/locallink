@@ -14,6 +14,7 @@ from locallink.booking_models import (
     BookingQuote,
     BookingQuoteLine,
     BookingReservation,
+    DirectPayment,
     IdempotencyRecord,
     Notification,
     PriceOption,
@@ -446,12 +447,49 @@ def budget_consent(db, booking, quote, acknowledged):
     return changed
 
 
+def record_direct_payment(db, booking, actor, action, revision):
+    # Called under the booking lock. Only the server's approved quote sets the amount.
+    if booking.status != "completed" or booking.final_status != "approved":
+        conflict("final_amount_not_approved")
+    if revision != booking.accepted_revision:
+        conflict("stale_quote", revision=booking.accepted_revision)
+    quote = get_quote(db, booking, revision)
+    if not quote or quote.status != "accepted" or quote.total <= 0:
+        conflict("invalid_booking_state")
+    payment = db.get(DirectPayment, booking.id)
+    if action == "report_payment":
+        if payment:
+            conflict("payment_already_reported")
+        payment = DirectPayment(
+            booking_id=booking.id,
+            revision=revision,
+            amount=quote.total,
+            reported_at=now(),
+        )
+        db.add(payment)
+        kind = "payment_reported"
+    else:
+        if not payment:
+            conflict("payment_not_reported")
+        if payment.confirmed_at:
+            conflict("payment_already_confirmed")
+        if payment.revision != revision or payment.amount != quote.total:
+            conflict("stale_quote")
+        payment.confirmed_at = now()
+        kind = "receipt_confirmed"
+    record_event(
+        db, booking, kind, actor, revision=revision, amount=str(payment.amount)
+    )
+
+
 def act(db, actor, booking_id, action, data, revision=None):
     booking = db.get(Booking, booking_id)
     if not booking or actor not in {booking.customer_id, booking.professional_id}:
         raise HTTPException(404, "Booking not found")
     customer = actor == booking.customer_id
-    if action != "cancel" and customer != (action in {"approve", "reject"}):
+    if action != "cancel" and customer != (
+        action in {"approve", "reject", "report_payment"}
+    ):
         raise HTTPException(403, "This booking action belongs to the other party")
     payload = [booking_id, revision, data.model_dump(mode="json")]
     saved, digest = replay(db, actor, data.action_key, action, payload)
@@ -470,6 +508,8 @@ def act(db, actor, booking_id, action, data, revision=None):
         quote = get_quote(db, booking, booking.accepted_revision)
         quote.endorsed_at = now()
         confirm(db, booking, quote, actor)
+    elif action in {"report_payment", "confirm_receipt"}:
+        record_direct_payment(db, booking, actor, action, revision)
     elif action == "quote":
         states = {
             "initial": UNCONFIRMED,
@@ -594,6 +634,21 @@ def booking_data(db, booking, actor, history=False):
         "final_status": booking.final_status,
         "work_summary": booking.work_summary,
     }
+    result["direct_payment"] = None
+    if booking.status == "completed" and booking.final_status == "approved":
+        payment = db.get(DirectPayment, booking.id)
+        if payment:
+            result["direct_payment"] = {
+                "status": "confirmed"
+                if payment.confirmed_at
+                else "pending_confirmation",
+                "revision": payment.revision,
+                "amount": str(payment.amount),
+                "reported_at": utc(payment.reported_at),
+                "confirmed_at": utc(payment.confirmed_at)
+                if payment.confirmed_at
+                else None,
+            }
     result["quotes"] = [
         {
             "revision": quote.revision,

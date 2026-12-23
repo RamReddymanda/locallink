@@ -739,3 +739,42 @@ test("Editing a voice transcript discards misheard constraints and stale offers"
   await expect(card).toContainText("No budget limit");
   await expect(card).not.toContainText("500 per hour");
 });
+
+test("Direct payment requires separate customer and professional confirmations", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await visit(page, "/customer/bookings?group=completed");
+  await login(page, "customer");
+  await page
+    .locator(".booking-row")
+    .filter({ hasText: "completed" })
+    .first()
+    .click();
+  const payment = page.getByRole("region", { name: "Direct payment" });
+  await expect(payment).toContainText("Payment not reported");
+  const id = page.url().split("/").pop();
+  const pro = await context.newPage();
+  await visit(pro, "/workspace/professional/jobs/" + id);
+  await login(pro, "professional");
+  const receipt = pro.getByRole("region", { name: "Direct payment" });
+  await expect(receipt).toContainText("customer needs to report");
+  await expect(receipt.getByRole("button")).toHaveCount(0);
+  await payment.getByText("I have paid").click();
+  await payment.getByText("Go back").click();
+  await payment.getByText("I have paid").click();
+  await payment.getByText(/Yes, I paid .*480.00/).click();
+  await expect(payment).toContainText("Waiting for professional confirmation");
+  await pro.reload();
+  await receipt.getByText("Confirm receipt").click();
+  await receipt.getByText(/Yes, I received .*480.00/).click();
+  await expect(receipt).toContainText("Receipt confirmed");
+  await page.reload();
+  await expect(payment).toContainText("Receipt confirmed");
+  await expect(payment.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".visit-overview")).toContainText("completed");
+  await expect(payment).not.toContainText("Pay the professional directly");
+  await payment.evaluate((card) => card.scrollIntoView({ block: "center" }));
+  await payment.screenshot({ path: ".local/direct-payment.png" });
+});

@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -114,6 +115,23 @@ class Booking(Base):
     proposed_revision: Mapped[int | None]
     final_status: Mapped[str | None]
     work_summary: Mapped[str | None] = mapped_column(Text)
+
+
+class DirectPayment(Base):
+    __tablename__ = "direct_payments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["booking_id", "revision"],
+            ["booking_quotes.booking_id", "booking_quotes.revision"],
+        ),
+        CheckConstraint("amount > 0", name="positive_direct_payment"),
+    )
+
+    booking_id: Mapped[int] = mapped_column(primary_key=True)
+    revision: Mapped[int]
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class BookingReview(Base):

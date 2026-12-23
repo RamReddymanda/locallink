@@ -177,6 +177,13 @@ function View({ role, notes, focused }) {
                   </time>
                   <span className="booking-info">
                     <strong>{row.terms.listing_title}</strong>
+                    {row.direct_payment && (
+                      <small>
+                        {row.direct_payment.status === "confirmed"
+                          ? "Receipt confirmed"
+                          : "Payment awaiting confirmation"}
+                      </small>
+                    )}
                     <small>
                       {role === "professional"
                         ? row.customer
@@ -415,6 +422,94 @@ function VisitOverview({ row, customer, accepted, proposal, blocked }) {
   );
 }
 
+function DirectPayment({ row, accepted, customer, busy, send }) {
+  const payment = row.direct_payment;
+  const confirmed = payment?.status === "confirmed";
+  const [reviewing, setReviewing] = useState(false);
+  const canAct = customer ? !payment : payment && !confirmed;
+  const amount = payment?.amount ?? accepted?.total;
+  return (
+    <section className="booking-fields" aria-label="Direct payment">
+      <h3 className="flex items-center gap-2">
+        <ReceiptText size={18} />
+        Direct payment
+      </h3>
+      {row.final_status !== "approved" || !accepted ? (
+        <p>Payment can be recorded after the final amount is approved.</p>
+      ) : Number(amount) === 0 ? (
+        <p>No payment due.</p>
+      ) : (
+        <>
+          <p>
+            <strong>₹{amount}</strong> ·{" "}
+            {confirmed
+              ? "Receipt confirmed"
+              : payment
+                ? "Waiting for professional confirmation"
+                : "Payment not reported"}
+          </p>
+          {payment && (
+            <p>Customer reported payment · {time(payment.reported_at)}</p>
+          )}
+          {confirmed && (
+            <p>Professional confirmed receipt · {time(payment.confirmed_at)}</p>
+          )}
+          {!payment && !customer && (
+            <p>The customer needs to report payment first.</p>
+          )}
+          <small>
+            {customer &&
+              !payment &&
+              "Pay the professional directly by cash or UPI. "}
+            {!customer &&
+              payment &&
+              !confirmed &&
+              "Check that you received the full amount before confirming. "}
+            Local Link records these confirmations and cannot verify transfers.
+          </small>
+          {canAct &&
+            (reviewing ? (
+              <div className="grid gap-2">
+                <p>
+                  {customer ? "Have you already paid" : "Have you received"} ₹
+                  {amount}{" "}
+                  {customer
+                    ? "to " + row.terms.professional
+                    : "from " + row.customer}
+                  ? Only confirm the full amount.
+                </p>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    send(
+                      "direct-payment/" +
+                        accepted.revision +
+                        "/" +
+                        (customer ? "report" : "confirm"),
+                    )
+                  }
+                >
+                  {customer ? "Yes, I paid" : "Yes, I received"} ₹{amount}
+                </Button>
+                <Button
+                  quiet
+                  disabled={busy}
+                  onClick={() => setReviewing(false)}
+                >
+                  Go back
+                </Button>
+              </div>
+            ) : (
+              <Button disabled={busy} onClick={() => setReviewing(true)}>
+                {customer ? "I have paid" : "Confirm receipt"}
+              </Button>
+            ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function BookingDetail({ row, refresh, onReviewSaved }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -477,6 +572,12 @@ function BookingDetail({ row, refresh, onReviewSaved }) {
   return (
     <article className="booking-detail">
       <VisitOverview {...{ row, customer, accepted, proposal, blocked }} />
+      {row.status === "completed" && (
+        <DirectPayment
+          key={row.accepted_revision}
+          {...{ row, accepted, customer, busy, send }}
+        />
+      )}
       {customer && row.status === "completed" && (
         <BookingReview
           bookingId={row.id}

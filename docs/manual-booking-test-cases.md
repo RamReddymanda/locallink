@@ -32,7 +32,8 @@ Use fictional customers, professionals and jobs. The expected results below come
 | QA-10 | BKG-06, section 7 | As a stranger, try to see a booking or respond to it. As each participant, try an action reserved for the other role. | Each party sees their own history. Unrelated users cannot read or mutate the booking. Only the professional can propose and only the customer can approve. |
 | QA-11 | Booking statuses, BKG-04 | Attempt to confirm, quote or approve after a request is declined, expired or cancelled, then make a fresh request if the opening is eligible. | Terminal requests keep their outcomes. A fresh deliberate request is allowed when the opening still qualifies. |
 | QA-12 | PAY-01, AC-13, section 12 | Record completion at the agreed amount. On a separate booking, revise the final amount, try approving a superseded revision, reject the current revision, then approve a fresh revision. | Preserve the agreed and proposed amounts and completed status. Only the current revision may be approved. Completion retains the reserved interval. |
+| QA-13 | PAY-03, AC-09 | Use a fictional completed job. Approve the revised final amount. As the customer, select **I have paid**, check the amount and confirm. As the assigned professional, select **Confirm receipt** and confirm the full amount. Reload both views. | No payment action before approval. Only the customer reports first. Both see the pending state, then receipt confirmation. Each step notifies the other party once. Completion and review eligibility remain unchanged. No real transfer is needed for the fictional test. |
 
-## Follow-on milestones
+## Follow-on milestone
 
-Flexible search (AC-11), Auto-match and AI submission (BKG-02–03 and AC-08), and the payment and review steps after final amount approval (AC-09–10) are later milestones.
+In-app test checkout (AC-10) remains deferred.

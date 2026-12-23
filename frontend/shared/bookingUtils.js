@@ -4,6 +4,13 @@ const labels = {
   awaiting_customer_approval: "Awaiting customer approval",
   slot_taken: "Slot taken",
   listing_under_review: "Listing awaiting reapproval",
+  payment_reported: "Customer reported direct payment",
+  receipt_confirmed: "Professional confirmed receipt",
+  payment_already_reported: "Payment was already reported.",
+  payment_not_reported: "Wait for the customer to report payment.",
+  payment_already_confirmed: "Receipt was already confirmed.",
+  final_amount_not_approved:
+    "Complete the work and approve the final amount first.",
   stale_quote: "The quote changed. Review the latest version.",
   terms_changed: "The offer changed. Review the updated terms.",
   offer_unavailable: "This offer is no longer available.",

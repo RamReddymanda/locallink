@@ -75,6 +75,10 @@ The development URLs are `http://127.0.0.1:5173/customer/` and `http://127.0.0.1
 
 Manual search, Auto-match and chat share visit settings. Choose a date and start time in IST or select **As soon as possible**, then set the duration in minutes. Manual search also supports custom estimates. Review the proposed time before sending. Custom estimates and changed amounts require customer approval.
 
+### Direct payment confirmation
+
+Apply migration `0009_direct_payments` using the setup command above and rebuild both sites. Open a completed booking with an approved positive final amount. The customer selects **I have paid** after paying the professional outside Local Link. The assigned professional checks the money arrived and selects **Confirm receipt**. Both actions require a second click showing the amount. A pending report stays pending until receipt is confirmed. Local Link records one full payment per booking and does not move money, verify transfers or collect fees.
+
 ### Nearby searches and visit addresses
 
 Apply migration `0008_visit_location` with the upgrade command above and rebuild both sites together. Existing bookings may lack an address. New submissions require `visit_address` (8 non-space characters minimum, 300 characters maximum). On the professional skill form, select covered localities before choosing a work base. Refresh the fictional matching roster to populate missing demo bases from each profile's first covered locality.
